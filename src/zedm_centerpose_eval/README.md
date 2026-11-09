@@ -182,3 +182,20 @@ ros2 bag play isaac_ros_assets/isaac_ros_centerpose/quickstart.bag --loop \
 
 - launch는 실행할 때마다 선택한 모델 하나만 담은 임시 Triton 저장소를 만듭니다.
   Triton은 저장소의 모든 모델을 GPU에 올리기 때문입니다.
+
+## 7. 로봇(AI Worker) ZED로 실행
+
+로봇 ZED 영상을 Zenoh로 받아 노트북에서 CenterPose를 실행합니다. 노트북 ZED는 쓰지 않습니다.
+로봇 bringup이 떠 있고 `zenoh_env.sh`의 로봇 주소(`tcp/192.168.6.2:7447`)와 도메인(67)이 맞아야 합니다.
+
+```bash
+isaac-ros activate
+cd /workspaces/isaac_ros-dev
+src/zedm_centerpose_eval/scripts/run_robot.sh bottle 0.21       # 물병, 높이 0.21m
+```
+
+- 입력: `/zed/zed_node/left/image_rect_color`(raw), `/zed/zed_node/left/camera_info`, `/zed/zed_node/depth/depth_registered`
+- 해상도는 로봇 camera_info에서 자동으로 읽습니다(2026-11-10 기준 672x376 VGA).
+- 확인 결과(2026-11-10): raw 영상, depth, 검출 결과, 시각화 모두 30Hz이고 100ms 넘는 끊김은 0회였습니다.
+- 대역폭이 부족하면 끝에 `image_transport:=compressed`를 붙이세요. 로봇의 JPEG 영상을 같은 컨테이너 안에서 풀어서 씁니다.
+- 출력 토픽(`/centerpose/detections` 등)은 노트북 단독 실행 때와 같고, frame은 로봇의 `zed_left_camera_optical_frame`입니다.

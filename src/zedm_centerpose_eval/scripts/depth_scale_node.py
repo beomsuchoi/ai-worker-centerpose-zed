@@ -166,14 +166,16 @@ class DepthScaleNode(Node):
         self.last_print = time.time()
 
         self.pub = self.create_publisher(Detection3DArray, '/centerpose/detections_depth', 10)
-        self.create_subscription(
-            CameraInfo, f'/{cam}/zed_node/rgb/color/rect/camera_info', self.on_info, 5)
-        self.create_subscription(
-            Image, f'/{cam}/zed_node/depth/depth_registered', self.on_depth,
-            qos_profile_sensor_data)
+        info_topic = self.declare_parameter('camera_info_topic', '').value or \
+            f'/{cam}/zed_node/rgb/color/rect/camera_info'
+        depth_topic = self.declare_parameter('depth_topic', '').value or \
+            f'/{cam}/zed_node/depth/depth_registered'
+        self.create_subscription(CameraInfo, info_topic, self.on_info, 5)
+        self.create_subscription(Image, depth_topic, self.on_depth, qos_profile_sensor_data)
         self.create_subscription(Detection3DArray, '/centerpose/detections', self.on_det, 10)
         self.create_service(Trigger, '~/recalibrate', self.on_recalib)
-        self.get_logger().info(f'mode={self.mode} estimator={self.estimator} stride={self.stride}')
+        self.get_logger().info(f'mode={self.mode} estimator={self.estimator} stride={self.stride} '
+                               f'depth={depth_topic} info={info_topic}')
 
     # --- callbacks
     def on_info(self, m):

@@ -42,7 +42,8 @@ def _setup(context, *args, **kwargs):
         'score_threshold', 'cuboid_scaling_factor', 'keep_aspect_ratio',
         'show_axes', 'serial_number', 'svo_path', 'use_camera',
         'input_width', 'input_height', 'depth_stabilization', 'isaac_axes',
-        'depth_scale', 'calib_frames')}
+        'depth_scale', 'calib_frames', 'image_topic', 'camera_info_topic', 'depth_topic',
+        'image_transport')}
 
     if cfg['grab_resolution'] not in RESOLUTIONS:
         raise RuntimeError(f"grab_resolution은 {list(RESOLUTIONS)} 중 하나여야 합니다")
@@ -52,9 +53,13 @@ def _setup(context, *args, **kwargs):
         width, height = int(cfg['input_width']), int(cfg['input_height'])
     cam = cfg['camera_name']
     zed_root = f'/{cam}/zed_node'
-    image_topic = f'{zed_root}/rgb/color/rect/image'
-    info_topic = f'{zed_root}/rgb/color/rect/camera_info'
+    # 입력 토픽: 기본은 이 노트북의 ZED(wrapper 5.x 이름). 로봇 ZED 를 받을 때는 직접 지정
+    #   예) 로봇(wrapper 4.x): /zed/zed_node/left/image_rect_color, /zed/zed_node/left/camera_info
+    image_topic = cfg['image_topic'] or f'{zed_root}/rgb/color/rect/image'
+    info_topic = cfg['camera_info_topic'] or f'{zed_root}/rgb/color/rect/camera_info'
+    depth_topic = cfg['depth_topic'] or f'{zed_root}/depth/depth_registered'
     use_camera = cfg['use_camera'].lower() == 'true'
+    compressed_in = cfg['image_transport'] == 'compressed'
 
     # Triton 은 저장소의 모든 모델을 GPU 에 올리므로, 선택한 모델 하나만 담은 임시 저장소를 만든다
     model_src = os.path.join(cfg['model_repository'], cfg['model_name'])
@@ -118,7 +123,21 @@ def _setup(context, *args, **kwargs):
             'image_width': width,
             'image_height': height,
         }],
-        remappings=[('image_raw', image_topic), ('image', '/centerpose/input/image')],
+        remappings=[('image_raw', '/centerpose/input/raw' if compressed_in else image_topic),
+                    ('image', '/centerpose/input/image')],
+        extra_arguments=[{'use_intra_process_comms': True}],
+    )
+
+    # 네트워크(로봇 -> 노트북)로 받을 때: 압축(JPEG) 영상을 같은 프로세스 안에서 raw 로 복원
+    #   raw 720p BGRA 30Hz = 약 110MB/s (기가비트 랜 한계 수준), JPEG 은 수 MB/s
+    decompress_node = ComposableNode(
+        name='input_decompressor',
+        namespace='/centerpose',
+        package='image_transport',
+        plugin='image_transport::Republisher',
+        parameters=[{'in_transport': 'compressed', 'out_transport': 'raw'}],
+        remappings=[('in/compressed', image_topic + '/compressed'),
+                    ('out', '/centerpose/input/raw')],
         extra_arguments=[{'use_intra_process_comms': True}],
     )
 
@@ -189,7 +208,8 @@ def _setup(context, *args, **kwargs):
         namespace=cam if use_camera else '',
         package='rclcpp_components',
         executable='component_container_mt',
-        composable_node_descriptions=[
+        composable_node_descriptions=(
+            [decompress_node] if compressed_in else []) + [
             format_node, inference_node, decoder_node, visualizer_node, vis_compress_node],
         output='screen',
     )
@@ -222,13 +242,15 @@ def _setup(context, *args, **kwargs):
     actions = [container, encoder_launch]
     # depth 로 거리(스케일) 보정 -> /centerpose/detections_depth
     if cfg['depth_scale'] != 'off':
-        if cfg['depth_mode'] == 'NONE':
+        if use_camera and cfg['depth_mode'] == 'NONE':
             print('[zedm_centerpose] depth_scale 은 depth_mode 가 NONE 이 아닐 때만 동작합니다 -> 끔')
         else:
             actions.append(ExecuteProcess(
                 cmd=['python3', os.path.join(WS, 'src', 'zedm_centerpose_eval', 'scripts',
                                              'depth_scale_node.py'),
                      '--ros-args', '-p', f'camera_name:={cam}',
+                     '-p', f'camera_info_topic:={info_topic}',
+                     '-p', f'depth_topic:={depth_topic}',
                      '-p', f"mode:={cfg['depth_scale']}",
                      '-p', f"calib_frames:={int(cfg['calib_frames'])}"],
                 output='screen',
@@ -281,6 +303,13 @@ def generate_launch_description():
                               description='off | frame(매 프레임 depth 로 거리 보정) | '
                                           'calib(처음 N 프레임으로 k 고정)'),
         DeclareLaunchArgument('calib_frames', default_value='60'),
+        DeclareLaunchArgument('image_topic', default_value='',
+                              description='입력 영상 토픽 (기본: /<camera_name>/zed_node/rgb/color/rect/image)'),
+        DeclareLaunchArgument('camera_info_topic', default_value=''),
+        DeclareLaunchArgument('depth_topic', default_value='',
+                              description='depth 보정용 (기본: /<camera_name>/zed_node/depth/depth_registered)'),
+        DeclareLaunchArgument('image_transport', default_value='raw',
+                              description='raw | compressed (로봇에서 네트워크로 받을 때 compressed)'),
         DeclareLaunchArgument('image_view', default_value='true'),
         DeclareLaunchArgument('view_topic', default_value='/centerpose/image_axes',
                               description='뷰어가 볼 영상 (compressed transport)'),
