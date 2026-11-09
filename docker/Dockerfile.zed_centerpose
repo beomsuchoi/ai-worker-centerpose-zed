@@ -1,0 +1,23 @@
+# ZED M + CenterPose 정확도 평가용 추가 레이어
+# image key 순서: isaac_ros.zed.centerpose.zed_centerpose
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+
+ARG DEBIAN_FRONTEND=noninteractive
+
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    apt-get update \
+    && apt-get install -y \
+        ros-jazzy-isaac-ros-zed \
+        ros-jazzy-isaac-ros-image-proc \
+        ros-jazzy-isaac-ros-tensor-rt \
+        ros-jazzy-isaac-ros-triton \
+        ros-jazzy-rviz2 \
+        ros-jazzy-rqt-image-view \
+        ros-jazzy-image-view \
+        ros-jazzy-tf2-tools \
+        python3-numpy \
+        python3-scipy \
+        python3-matplotlib \
+        usbutils \
+    && rm -rf /var/lib/apt/lists/*

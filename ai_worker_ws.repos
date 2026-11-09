@@ -1,0 +1,15 @@
+# 외부 소스 (vcs import src < ai_worker_ws.repos)
+# 이 환경을 검증한 커밋으로 고정. 새 커밋을 쓰려면 version 을 브랜치 이름으로 바꾸면 된다.
+repositories:
+  ai_worker:
+    type: git
+    url: https://github.com/ROBOTIS-GIT/ai_worker.git
+    version: f48d37b240a8f7784a057b1cc87baa77f9dca286   # feature-centerpose
+  cyclo_control:
+    type: git
+    url: https://github.com/ROBOTIS-GIT/cyclo_control.git
+    version: f94efd39c64d239a47096f106ca917bea063f07d   # main
+  robotis_interfaces:
+    type: git
+    url: https://github.com/ROBOTIS-GIT/robotis_interfaces.git
+    version: 7a5670cb3fb3f42b479a1fbf17c1e767b43db067   # jazzy

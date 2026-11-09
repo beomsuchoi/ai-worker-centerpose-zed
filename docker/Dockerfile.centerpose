@@ -1,0 +1,14 @@
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+
+ARG DEBIAN_FRONTEND=noninteractive
+ENV ROS_DISTRO=jazzy
+ENV ROS_ROOT=/opt/ros/${ROS_DISTRO}
+
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    apt-get update \
+    && apt-get install -y \
+        ros-jazzy-rmw-zenoh-cpp \
+        ros-jazzy-isaac-ros-centerpose \
+        ros-jazzy-isaac-ros-examples \
+        ros-jazzy-rqt-image-view

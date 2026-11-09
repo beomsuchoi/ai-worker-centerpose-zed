@@ -1,0 +1,80 @@
+# ai-worker_ws: ZED M + Isaac ROS CenterPose
+
+노트북에 ZED M을 직접 연결해 Isaac ROS CenterPose(사전학습 모델)의 6D 자세 추정 정확도를 평가하는 워크스페이스입니다.
+AI Worker(ROBOTIS) 연동용 소스도 함께 받습니다.
+
+- 검증 환경: Ubuntu 24.04, RTX 4070 Laptop, NVIDIA 드라이버 610.57, Isaac ROS 4.6 (Jazzy, Docker 모드), ZED SDK 5.2
+- 사용법과 결과 해석: [`src/zedm_centerpose_eval/README.md`](src/zedm_centerpose_eval/README.md)
+
+## 구성
+
+| 경로 | 내용 |
+|---|---|
+| `setup.sh` | 새 노트북 1회 설정 (아래 '설치') |
+| `ai_worker_ws.repos` | 외부 소스 (ai_worker `feature-centerpose`, cyclo_control, robotis_interfaces), 검증한 커밋으로 고정 |
+| `src/zedm_centerpose_eval/` | launch, 모델 준비, 축 오버레이, depth 거리 보정, 측정 스크립트 |
+| `docker/Dockerfile.centerpose`, `docker/Dockerfile.zed_centerpose` | Isaac ROS 이미지에 얹는 레이어 |
+| `tools/gen_dockerfile_zed.sh` | `docker/Dockerfile.zed` 생성 (NVIDIA 원본 + NITROS 비활성화 패치) |
+| `.isaac-ros-cli/config.yaml` | 이미지 레이어 키 (`zed`, `centerpose`, `zed_centerpose`) |
+| `scripts/.isaac_ros_dev-dockerargs` | 컨테이너 마운트 (`${ISAAC_ROS_WS}/zed_settings`, `/dev`) |
+| `isaac_setup.sh`, `zenoh_env.sh` | 로봇(AI Worker) Zenoh 연결용 |
+| `verify_axes/` | Isaac ROS 4.6 시각화 좌표축 버그 검증 자료 (재현 코드, 비교 이미지) |
+
+저장소에 넣지 않는 것: 모델 파일(NGC에서 다운로드), TensorRT 엔진(GPU마다 다시 생성), 빌드 결과, ZED 캘리브레이션(SDK가 자동 다운로드), NVIDIA 라이선스 파일(`docker/Dockerfile.zed`는 생성).
+
+## 사전 준비 (한 번)
+
+1. **NVIDIA 드라이버** 610 이상 (CUDA 13.x). 설치 후 재부팅하고 `nvidia-smi`로 확인합니다.
+2. **Docker** + 현재 사용자를 docker 그룹에 추가합니다(적용하려면 재로그인 또는 재부팅).
+   ```bash
+   sudo apt-get install -y docker.io docker-buildx git python3-vcstool
+   sudo usermod -aG docker $USER
+   ```
+3. **NVIDIA Container Toolkit** ([설치 안내](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html))
+   ```bash
+   sudo nvidia-ctk runtime configure --runtime=docker && sudo systemctl restart docker
+   ```
+
+Isaac ROS CLI(`isaac-ros`)는 `setup.sh`가 없으면 설치합니다(apt 저장소 release-4.6).
+
+## 설치
+
+**`~/ai-worker_ws`에 받는 것을 권장합니다.** 기존 `~/.bashrc` 설정과 문서의 경로가 이 위치를 기준으로 되어 있습니다.
+
+```bash
+git clone <이 저장소 URL> ~/ai-worker_ws
+cd ~/ai-worker_ws
+./setup.sh                          # 전체: 모델 8종 x 2 백본 (다운로드 약 1.7GB, 엔진 생성 약 40분)
+# MODELS="shoe bottle" ./setup.sh   # 일부 모델만
+```
+
+`setup.sh`가 하는 일:
+1. 사전 조건 확인, Isaac ROS CLI 설치 및 Docker 모드 초기화
+2. 외부 소스 받기 (`vcs import src < ai_worker_ws.repos`)
+3. `docker/Dockerfile.zed` 생성
+4. ZED udev 규칙 설치 (sudo)
+5. CenterPose ONNX 모델 다운로드 (NGC)
+6. Isaac ROS 이미지 빌드 (`isaac-ros activate --build-local --build-only`, 처음에는 수십 분)
+7. TensorRT 엔진 생성
+8. `~/.bashrc`에 `ISAAC_ROS_WS` 추가
+
+## 실행
+
+```bash
+isaac-ros activate                                   # 컨테이너 진입 (이미 실행 중이면 attach)
+cd /workspaces/isaac_ros-dev
+src/zedm_centerpose_eval/scripts/run_model.sh shoe 0.11        # 신발, DLA34, 높이 0.11m
+src/zedm_centerpose_eval/scripts/run_model.sh bottle 0.21 fan  # 물병, FAN-small
+```
+
+자세한 인자, 정확도 측정, depth 거리 보정은 [`src/zedm_centerpose_eval/README.md`](src/zedm_centerpose_eval/README.md)를 보세요.
+
+## 알려진 문제와 해결
+
+| 증상 | 원인과 해결 |
+|---|---|
+| `lsusb`에 `2b03:f681 HID`만 보이고 영상이 안 나옴 | 카메라 쪽 USB-C 커넥터를 뒤집어 다시 꽂고, USB 3.0 포트에 직접 연결 |
+| ZED를 다시 꽂은 뒤 `CAMERA STREAM FAILED TO START` / `MCU ... Permissions denied` | 컨테이너가 새 장치 노드를 못 봄. `scripts/.isaac_ros_dev-dockerargs`의 `-v /dev:/dev`로 해결됨. 이 설정 전에 만든 컨테이너는 한 번 재시작 (`docker stop isaac_ros_dev_container` 후 `isaac-ros activate`) |
+| zed_components 빌드 실패 (`nitros_type_view.hpp: No such file`) | Isaac ROS 4.6 NITROS 패키지 문제. `tools/gen_dockerfile_zed.sh`가 NITROS 연동을 끄고 빌드하도록 패치 |
+| 시각화 좌표축이 튀거나 안 보임 | Isaac ROS 4.6 `CenterPoseVisualizer` 축 그리기 버그. `axes_overlay.py`로 대체 (`verify_axes/` 참고) |
+| `libnvcuvid.so.1` 없음 | 컨테이너에 `NVIDIA_DRIVER_CAPABILITIES=all` 필요 (`isaac-ros activate`는 자동 설정) |

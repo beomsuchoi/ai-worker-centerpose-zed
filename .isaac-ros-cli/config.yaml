@@ -1,0 +1,10 @@
+docker:
+  image:
+    # Isaac ROS 기본 이미지 위에 쌓는 레이어 (docker/Dockerfile.<key>)
+    #   zed            : ZED SDK 5.2 + zed-ros2-wrapper v5.2.0 (tools/gen_dockerfile_zed.sh 로 생성)
+    #   centerpose     : isaac_ros_centerpose, rmw_zenoh 등
+    #   zed_centerpose : isaac_ros_zed, rviz2, image_view 등 평가 도구
+    additional_image_keys:
+      - zed
+      - centerpose
+      - zed_centerpose
