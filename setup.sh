@@ -54,6 +54,19 @@ for name, url, ver in re.findall(r'\n  (\w+):\n    type: git\n    url: (\S+)\n  
     print(f'{name}: {ver}')
 PY
   fi
+
+  # 외부 소스에 대한 이 저장소의 수정 사항 (patches/<repo>/*.patch). 이미 적용돼 있으면 건너뜀
+  for p in "$WS"/patches/*/*.patch; do
+    [ -e "$p" ] || continue
+    repo="$WS/src/$(basename "$(dirname "$p")")"
+    if git -C "$repo" apply --reverse --check "$p" 2>/dev/null; then
+      echo "[patch] 이미 적용됨: $(basename "$p")"
+    elif git -C "$repo" apply --check "$p" 2>/dev/null; then
+      git -C "$repo" apply "$p" && echo "[patch] 적용: $(basename "$p")"
+    else
+      die "패치를 적용할 수 없습니다: $p (src 쪽에 다른 수정이 있는지 확인)"
+    fi
+  done
 fi
 
 step "2. docker/Dockerfile.zed 생성 (설치된 isaac-ros-cli 원본 + NITROS 비활성화 패치)"

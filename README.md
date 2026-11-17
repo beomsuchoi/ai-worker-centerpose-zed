@@ -12,6 +12,7 @@ AI Worker(ROBOTIS) 연동용 소스도 함께 받습니다.
 |---|---|
 | `setup.sh` | 새 노트북 1회 설정 (아래 '설치') |
 | `ai_worker_ws.repos` | 외부 소스 (ai_worker `feature-centerpose`, cyclo_control, robotis_interfaces), 검증한 커밋으로 고정 |
+| `patches/<저장소>/*.patch` | 외부 소스에 대한 이 저장소의 수정. `setup.sh`가 소스를 받은 뒤 자동 적용 (이미 적용돼 있으면 건너뜀) |
 | `src/zedm_centerpose_eval/` | launch, 모델 준비, 축 오버레이, depth 거리 보정, 측정 스크립트 |
 | `docker/Dockerfile.centerpose`, `docker/Dockerfile.zed_centerpose` | Isaac ROS 이미지에 얹는 레이어 |
 | `tools/gen_dockerfile_zed.sh` | `docker/Dockerfile.zed` 생성 (NVIDIA 원본 + NITROS 비활성화 패치) |
@@ -50,7 +51,7 @@ cd ~/ai-worker_ws
 
 `setup.sh`가 하는 일:
 1. 사전 조건 확인, Isaac ROS CLI 설치 및 Docker 모드 초기화
-2. 외부 소스 받기 (`vcs import src < ai_worker_ws.repos`)
+2. 외부 소스 받기 (`vcs import src < ai_worker_ws.repos`) + `patches/` 적용
 3. `docker/Dockerfile.zed` 생성
 4. ZED udev 규칙 설치 (sudo)
 5. CenterPose ONNX 모델 다운로드 (NGC)
@@ -68,6 +69,17 @@ src/zedm_centerpose_eval/scripts/run_model.sh bottle 0.21 fan  # 물병, FAN-sma
 ```
 
 자세한 인자, 정확도 측정, depth 거리 보정은 [`src/zedm_centerpose_eval/README.md`](src/zedm_centerpose_eval/README.md)를 보세요.
+
+## 외부 소스 수정 (patches)
+
+| 패치 | 내용 |
+|---|---|
+| `ai_worker/0001-centerpose-bottle-depth-center-offset.patch` | `centerpose_bottle`: depth가 물병 앞 표면까지의 거리라 목표가 반지름만큼 짧게 잡히던 문제를 보정(`bottle_depth_center_offset: 0.035`, 지름 7cm). 실제 로봇에서 맞춘 `grasp_position_offset: [0.15, -0.01, 0.0]` 포함 |
+
+`src/ai_worker`에서 고친 내용을 저장소에 반영하려면 패치를 다시 만듭니다.
+```bash
+git -C src/ai_worker diff > patches/ai_worker/0001-centerpose-bottle-depth-center-offset.patch
+```
 
 ## 알려진 문제와 해결
 

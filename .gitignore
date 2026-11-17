@@ -28,3 +28,6 @@ __pycache__/
 *.pyc
 # 개인 공간이 찍힌 실시간 캡처
 verify_axes/live_*.jpg
+
+# 편집기 설정
+.vscode/
