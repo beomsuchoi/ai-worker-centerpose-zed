@@ -19,6 +19,7 @@ AI Worker(ROBOTIS) 연동용 소스도 함께 받습니다.
 | `.isaac-ros-cli/config.yaml` | 이미지 레이어 키 (`zed`, `centerpose`, `zed_centerpose`) |
 | `scripts/.isaac_ros_dev-dockerargs` | 컨테이너 마운트 (`${ISAAC_ROS_WS}/zed_settings`, `/dev`) |
 | `isaac_setup.sh`, `zenoh_env.sh` | 로봇(AI Worker) Zenoh 연결용 |
+| `RUN_ROBOT.md` | 로봇 pick & place 실행 순서 (터미널별 명령, 주의 사항) |
 | `verify_axes/` | Isaac ROS 4.6 시각화 좌표축 버그 검증 자료 (재현 코드, 비교 이미지) |
 
 저장소에 넣지 않는 것: 모델 파일(NGC에서 다운로드), TensorRT 엔진(GPU마다 다시 생성), 빌드 결과, ZED 캘리브레이션(SDK가 자동 다운로드), NVIDIA 라이선스 파일(`docker/Dockerfile.zed`는 생성).
@@ -74,11 +75,11 @@ src/zedm_centerpose_eval/scripts/run_model.sh bottle 0.21 fan  # 물병, FAN-sma
 
 | 패치 | 내용 |
 |---|---|
-| `ai_worker/0001-centerpose-bottle-depth-center-offset.patch` | `centerpose_bottle`: depth가 물병 앞 표면까지의 거리라 목표가 반지름만큼 짧게 잡히던 문제를 보정(`bottle_depth_center_offset: 0.035`, 지름 7cm). 실제 로봇에서 맞춘 `grasp_position_offset: [0.15, -0.01, 0.0]` 포함 |
+| `ai_worker/0001-ffw-centerpose-local-changes.patch` | ROBOTIS `ffw_centerpose`에 대한 이 환경의 수정 전체:<br>• `position_source` 설정 추가 (`pick_place_base.py`): `cuboid_center`면 depth로 미터 단위를 맞춘 CenterPose 박스 중심(`/centerpose/detections_depth`, `depth_scale_node.py` 출력)으로 잡을 위치를 정하고, `surface_depth`면 예전처럼 중심 픽셀의 표면 depth + `<물체>_depth_center_offset`을 씀. 세 물체 모두 `cuboid_center`로 설정<br>• 물병에 `bottle_depth_center_offset: 0.035` 추가 (`surface_depth`일 때만 사용)<br>• 실제 로봇에서 맞춘 `grasp_position_offset` (물병 `[0.15, 0, 0]`, 박스 `[0.15, -0.03, 0]`, 신발 `[0.03, -0.02, 0]`)<br>• 박스 그리퍼 닫힘 0.57 → 0.75<br>• launch의 `detections_topic` 기본값을 비워 `position_source`에 맞게 자동 선택 |
 
 `src/ai_worker`에서 고친 내용을 저장소에 반영하려면 패치를 다시 만듭니다.
 ```bash
-git -C src/ai_worker diff > patches/ai_worker/0001-centerpose-bottle-depth-center-offset.patch
+git -C src/ai_worker diff > patches/ai_worker/0001-ffw-centerpose-local-changes.patch
 ```
 
 ## 알려진 문제와 해결
