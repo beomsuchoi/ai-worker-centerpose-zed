@@ -1,6 +1,6 @@
 # 로봇 Pick & Place 실행 순서 (박스 기준)
 
-로봇 ZED 영상을 노트북에서 CenterPose로 처리하고, 왼팔 MoveL로 박스를 집습니다.
+로봇 ZED 영상을 노트북에서 CenterPose로 처리하고, 물체 위치에 따라 왼팔 또는 오른팔 MoveL로 박스를 집습니다.
 로봇 bringup이 먼저 떠 있어야 합니다.
 
 ## 터미널 준비
@@ -64,6 +64,15 @@ ros2 service call /centerpose_box/cancel  std_srvs/srv/Trigger {}   # 중단
   `depth_scale_node.py`를 따로 또 켜면 같은 노드가 두 개 떠서 결과가 중복되니 켜지 않습니다.
   예전 방식(중심 픽셀의 표면 depth + `<물체>_depth_center_offset`)으로 돌리려면 YAML에서
   `position_source: surface_depth`로 바꿉니다. 방식을 바꾸면 오프셋을 다시 맞춰야 합니다.
+- **양팔:** 물체가 `arm_split_y`(보정 YAML, 기본 0.0)보다 왼쪽(y ≥)이면 왼팔, 오른쪽이면 오른팔이 잡고
+  각자 쪽의 place/home 위치로 갑니다. `capture` 결과에 물체마다 `left arm` / `right arm`이 표시되니
+  `execute` 전에 확인합니다. 물체가 여러 개면 화면 왼쪽부터 한 개씩 순서대로 처리합니다.
+  - 오른팔 값은 YAML 끝의 `right_arm:` 섹션(없는 키는 왼팔과 공통)입니다. 지금 값은 왼팔 값을 로봇
+    xz 평면에 대해 대칭시킨 **초기값**(URDF 상 오른팔 끝점은 왼팔의 정확한 거울상)이라, 실제 로봇에서
+    오른쪽 place/home 위치를 교시하고 오프셋을 다시 맞춰야 합니다. 오른쪽 place 자리에 상자를 둡니다.
+  - 한쪽 팔만 쓰려면 5번 launch에 `arm_mode:=left` 또는 `arm_mode:=right`를 붙입니다.
+    오른팔 첫 테스트는 `arm_mode:=right`, 오른쪽 물체 하나로 합니다.
+  - 신발 노드는 켜자마자 **사용하는 팔 모두**(기본: 왼팔 → 오른팔 순)를 startup → start 자세로 옮깁니다.
 - 오프셋(`grasp_position_offset`), 고정 높이(`fixed_grasp_z`)는
   `src/ai_worker/ffw_centerpose/config/ffw_sg2_rev1_follower/centerpose_<물체>_calibration.yaml`에서 바꾸고,
   해당 노드(5번)만 재시작하면 반영됩니다.
@@ -76,3 +85,8 @@ ros2 service call /centerpose_box/cancel  std_srvs/srv/Trigger {}   # 중단
 | 서비스 호출이 `waiting...`에서 멈춤 | 5번 노드가 다른 물체이거나 꺼져 있음 |
 | `refusing to move: captured x >= 0.70m` | 목표가 너무 멂. 물체를 로봇 쪽으로 당기기 (위 '주의' 참고) |
 | ZED를 다시 꽂은 뒤 카메라가 안 열림 | 컨테이너 재시작: `docker stop isaac_ros_dev_container` 후 `isaac-ros activate` |
+
+python3 /workspaces/isaac_ros-dev/src/zedm_centerpose_eval/scripts/depth_scale_node.py --ros-args \
+  -p camera_info_topic:=/zed/zed_node/left/camera_info \
+  -p depth_topic:=/zed/zed_node/depth/depth_registered \
+  -p mode:=frame

@@ -75,7 +75,7 @@ src/zedm_centerpose_eval/scripts/run_model.sh bottle 0.21 fan  # 물병, FAN-sma
 
 | 패치 | 내용 |
 |---|---|
-| `ai_worker/0001-ffw-centerpose-local-changes.patch` | ROBOTIS `ffw_centerpose`에 대한 이 환경의 수정 전체:<br>• `position_source` 설정 추가 (`pick_place_base.py`): `cuboid_center`면 depth로 미터 단위를 맞춘 CenterPose 박스 중심(`/centerpose/detections_depth`, `depth_scale_node.py` 출력)으로 잡을 위치를 정하고, `surface_depth`면 예전처럼 중심 픽셀의 표면 depth + `<물체>_depth_center_offset`을 씀. 세 물체 모두 `cuboid_center`로 설정<br>• 물병에 `bottle_depth_center_offset: 0.035` 추가 (`surface_depth`일 때만 사용)<br>• 실제 로봇에서 맞춘 `grasp_position_offset` (물병 `[0.15, 0, 0]`, 박스 `[0.15, -0.03, 0]`, 신발 `[0.03, -0.02, 0]`)<br>• 박스 그리퍼 닫힘 0.57 → 0.75<br>• launch의 `detections_topic` 기본값을 비워 `position_source`에 맞게 자동 선택 |
+| `ai_worker/0001-ffw-centerpose-local-changes.patch` | ROBOTIS `ffw_centerpose`에 대한 이 환경의 수정 전체:<br>• `position_source` 설정 추가 (`pick_place_base.py`): `cuboid_center`면 depth로 미터 단위를 맞춘 CenterPose 박스 중심(`/centerpose/detections_depth`, `depth_scale_node.py` 출력)으로 잡을 위치를 정하고, `surface_depth`면 예전처럼 중심 픽셀의 표면 depth + `<물체>_depth_center_offset`을 씀. 세 물체 모두 `cuboid_center`로 설정<br>• 물병에 `bottle_depth_center_offset: 0.035` 추가 (`surface_depth`일 때만 사용)<br>• 실제 로봇에서 맞춘 `grasp_position_offset` (물병 `[0.15, 0, 0]`, 박스 `[0.15, -0.03, 0]`, 신발 `[0.03, -0.02, 0]`)<br>• 박스 그리퍼 닫힘 0.57 → 0.75<br>• launch의 `detections_topic` 기본값을 비워 `position_source`에 맞게 자동 선택<br>• 양팔 제어 (`pick_place_base.py`): 물체 y ≥ `arm_split_y`면 왼팔, 아니면 오른팔(`/r_goal_move`, 오른쪽 그리퍼 궤적). 팔별 보정은 YAML의 `right_arm:` 섹션(왼팔 값을 거울 대칭한 초기값). launch `arm_mode:=auto/left/right` |
 
 `src/ai_worker`에서 고친 내용을 저장소에 반영하려면 패치를 다시 만듭니다.
 ```bash
