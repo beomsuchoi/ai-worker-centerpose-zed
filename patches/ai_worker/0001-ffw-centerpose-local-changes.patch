@@ -40,7 +40,7 @@ index b3a47f9..bbb1a79 100644
 +      box_slot_2_orientation_xyzw: [-0.13866588473320007, -0.6788055896759033, -0.13322767615318298, 0.7086924910545349]
 +      home_position_xyz: [0.13451801240444183, -0.2999741733074188, 0.9742214239120482]
 diff --git a/ffw_centerpose/config/ffw_sg2_rev1_follower/centerpose_box_calibration.yaml b/ffw_centerpose/config/ffw_sg2_rev1_follower/centerpose_box_calibration.yaml
-index 6c927c7..cacc411 100644
+index 6c927c7..0418131 100644
 --- a/ffw_centerpose/config/ffw_sg2_rev1_follower/centerpose_box_calibration.yaml
 +++ b/ffw_centerpose/config/ffw_sg2_rev1_follower/centerpose_box_calibration.yaml
 @@ -3,11 +3,15 @@ centerpose_box:
@@ -48,7 +48,7 @@ index 6c927c7..cacc411 100644
      insertion_overshoot_distance: -0.04
  
 -    grasp_position_offset: [0.01, -0.02, 0.0]
-+    grasp_position_offset: [0.15, -0.03, 0.0]
++    grasp_position_offset: [0.0, -0.03, 0.0]
      grasp_position_y_slope: 0.0
      grasp_position_y_reference_pixel: 288.0
      grasp_position_x_slope: -3.472222222222222e-05

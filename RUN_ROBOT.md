@@ -15,7 +15,25 @@ source ~/ai-worker_ws/zenoh_env.sh
 source ~/ai-worker_ws/install/setup.bash
 ```
 
+처음 한 번(또는 새 노트북) 호스트에서 빌드:
+
+```bash
+cd ~/ai-worker_ws && source /opt/ros/jazzy/setup.bash
+colcon build --packages-select ffw_centerpose ffw_task_ui --symlink-install
+```
+
 ## 실행 순서
+
+ai worker bringup 실행 & zenoh 실행
+```
+source /opt/ros/jazzy/setup.bash
+source ~/ros2_ws/install/setup.bash
+
+export RMW_IMPLEMENTATION=rmw_zenoh_cpp
+export ROS_DOMAIN_ID=67
+
+ros2 launch ffw_bringup ffw_sg2_follower_ai.launch.py
+```
 
 | # | 위치 | 명령 | 역할 |
 |---|---|---|---|
@@ -24,8 +42,9 @@ source ~/ai-worker_ws/install/setup.bash
 | 3 | 호스트 | `ros2 launch cyclo_motion_controller_ros ai_worker_controller.launch.py controller_type:=movel` | MoveL 컨트롤러 (2번이 끝난 뒤) |
 | 4 | 호스트 | `ros2 launch ffw_centerpose centerpose_pointcloud.launch.py` | 점군·책상 평면·박스 마커 (RViz 확인용, 선택) |
 | 5 | 호스트 | `ros2 launch ffw_centerpose centerpose_box.launch.py execute_motion:=true` | 박스 pick & place 노드 |
+| 6 | 호스트 | `ros2 launch ffw_task_ui task_ui.launch.py` | 작업 UI: 시각화 + capture/execute/cancel 버튼 (서비스 호출 대신, 선택) |
 
-## 실행 (호스트)
+## 실행 (호스트) *** 6번을 실행했다면 아래 service call 명령어 사용 X
 
 ```bash
 ros2 service call /centerpose_box/capture std_srvs/srv/Trigger {}   # 목표 위치 확인
@@ -85,8 +104,3 @@ ros2 service call /centerpose_box/cancel  std_srvs/srv/Trigger {}   # 중단
 | 서비스 호출이 `waiting...`에서 멈춤 | 5번 노드가 다른 물체이거나 꺼져 있음 |
 | `refusing to move: captured x >= 0.70m` | 목표가 너무 멂. 물체를 로봇 쪽으로 당기기 (위 '주의' 참고) |
 | ZED를 다시 꽂은 뒤 카메라가 안 열림 | 컨테이너 재시작: `docker stop isaac_ros_dev_container` 후 `isaac-ros activate` |
-
-python3 /workspaces/isaac_ros-dev/src/zedm_centerpose_eval/scripts/depth_scale_node.py --ros-args \
-  -p camera_info_topic:=/zed/zed_node/left/camera_info \
-  -p depth_topic:=/zed/zed_node/depth/depth_registered \
-  -p mode:=frame
