@@ -15,11 +15,13 @@ source ~/ai-worker_ws/zenoh_env.sh
 source ~/ai-worker_ws/install/setup.bash
 ```
 
-처음 한 번(또는 새 노트북) 호스트에서 빌드:
+처음 한 번(새 노트북): README의 **'호스트 설정'**(ROS Jazzy, 의존 패키지, 빌드)을 먼저 합니다.
+코드나 YAML을 고친 뒤 다시 빌드할 때:
 
 ```bash
 cd ~/ai-worker_ws && source /opt/ros/jazzy/setup.bash
-colcon build --packages-select ffw_centerpose ffw_task_ui --symlink-install
+colcon build --symlink-install \
+    --packages-up-to ffw_centerpose cyclo_motion_controller_ros ffw_task_ui ffw_description
 ```
 
 ## 실행 순서

@@ -61,6 +61,31 @@ cd ~/ai-worker_ws
 7. TensorRT 엔진 생성
 8. `~/.bashrc`에 `ISAAC_ROS_WS` 추가
 
+## 호스트 설정 (로봇 pick & place용, 직접 실행)
+
+`setup.sh`는 컨테이너 쪽(ZED, CenterPose)만 준비합니다. 로봇을 움직이는 노드(MoveL 컨트롤러, `ffw_centerpose`, `ffw_task_ui`)는
+**호스트**에서 돌기 때문에, 아래를 한 번 직접 해야 합니다. (`setup.sh`를 먼저 실행해 `src/`에 외부 소스와 패치가 들어와 있어야 함)
+
+1. **ROS 2 Jazzy** ([설치 안내](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html), `ros-jazzy-desktop`)
+2. **의존 패키지**
+   ```bash
+   sudo apt-get install -y ros-jazzy-rmw-zenoh-cpp ros-jazzy-ros2-control ros-jazzy-ros2-controllers \
+       ros-jazzy-pinocchio python3-rosdep python3-colcon-common-extensions python3-pil.imagetk
+   sudo rosdep init 2>/dev/null; rosdep update
+   cd ~/ai-worker_ws && source /opt/ros/jazzy/setup.bash
+   rosdep install --from-paths src/ai_worker src/cyclo_control src/robotis_interfaces src/ffw_task_ui \
+       --ignore-src -y --skip-keys "ament_python python3-pil.imagetk"
+   ```
+3. **빌드** (필요한 패키지만. `src/`의 ZED wrapper 등 컨테이너용 패키지는 빌드하지 않음)
+   ```bash
+   cd ~/ai-worker_ws && source /opt/ros/jazzy/setup.bash
+   colcon build --symlink-install \
+       --packages-up-to ffw_centerpose cyclo_motion_controller_ros ffw_task_ui ffw_description
+   ```
+   빌드되는 패키지: `ffw_centerpose`, `ffw_description`, `ffw_task_ui`, `cyclo_motion_controller_*` 4개, `osqp_eigen_vendor`, `robotis_interfaces`
+
+그 다음 실행 순서는 [`RUN_ROBOT.md`](RUN_ROBOT.md)를 봅니다.
+
 ## 실행
 
 ```bash

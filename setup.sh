@@ -123,4 +123,5 @@ cat <<EOF
   3) 컨테이너 안에서
        cd /workspaces/isaac_ros-dev
        src/zedm_centerpose_eval/scripts/run_model.sh shoe 0.11
+  4) 로봇 pick & place: README '호스트 설정'(ROS Jazzy, 의존 패키지, 호스트 빌드) 후 RUN_ROBOT.md
 EOF
