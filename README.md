@@ -14,6 +14,7 @@ AI Worker(ROBOTIS) 연동용 소스도 함께 받습니다.
 | `ai_worker_ws.repos` | 외부 소스 (ai_worker `feature-centerpose`, cyclo_control, robotis_interfaces), 검증한 커밋으로 고정 |
 | `patches/<저장소>/*.patch` | 외부 소스에 대한 이 저장소의 수정. `setup.sh`가 소스를 받은 뒤 자동 적용 (이미 적용돼 있으면 건너뜀) |
 | `src/zedm_centerpose_eval/` | launch, 모델 준비, 축 오버레이, depth 거리 보정, 측정 스크립트 |
+| `src/ffw_yopo/` | ZED Mini로 물병·박스·캔을 동시에 추정하고 3D 상자와 자세를 표시하는 ROS 2 패키지. [설치 및 실측 결과](src/ffw_yopo/README.md) |
 | `src/ffw_task_ui/` | pick & place 작업 UI (Tkinter): CenterPose 화면 + `capture`/`execute`/`cancel` 버튼 |
 | `src/ffw_bin_pick/` | 물류 상자 안 물체를 위에서 집어 꺼내기 (CenterPose + depth 윗면 + MoveIt, 양팔, 리프트 자동). 가짜 로봇 RViz 데모 포함. [README](src/ffw_bin_pick/README.md) |
 | `src/ffw_topdown_init/` | 좌우 대칭 관찰(init) 자세를 로컬 URDF로 찾고 검사 (C++). 기본은 로봇에 명령 안 보냄. [README](src/ffw_topdown_init/README.md) |
@@ -102,6 +103,37 @@ src/zedm_centerpose_eval/scripts/run_model.sh bottle 0.21 fan  # 물병, FAN-sma
 ```
 
 자세한 인자, 정확도 측정, depth 거리 보정은 [`src/zedm_centerpose_eval/README.md`](src/zedm_centerpose_eval/README.md)를 보세요.
+
+### CenterPose와 YOPO 선택 실행
+
+노트북에 직접 연결한 ZED Mini와 기존 Isaac ROS 컨테이너를 사용합니다. YOPO는 별도 패키지로 실행되며 CenterPose 설정과 로봇 제어 노드는 그대로 둡니다. 카메라를 사용 중인 다른 드라이버가 있다면 먼저 종료합니다.
+
+호스트에서 컨테이너에 들어갑니다.
+
+```bash
+cd ~/ai-worker_ws
+isaac-ros activate
+```
+
+컨테이너 안에서 실행합니다. 최초 설치 시 공식 HouseCat6D Swin-L 가중치와 Python 의존성을 `isaac_ros_assets/yopo/`에 내려받고 `ffw_yopo`와 `ffw_task_ui`를 함께 빌드합니다.
+
+```bash
+cd /workspaces/isaac_ros-dev
+./src/ffw_yopo/scripts/install.sh  # 최초 설치 또는 재빌드
+DISPLAY=:0 ./scripts/run_pose.sh pose_backend:=yopo
+```
+
+YOPO는 물병·박스·캔 종류를 지정하지 않아도 한 번에 추론합니다. `Capture coordinates`로 화면과 좌표를 함께 고정한 뒤 표에서 물체 한 개를 선택합니다. `Resume live`로 돌아가면 선택이 해제됩니다. 이 화면은 좌표 확인용이며 로봇에 명령을 보내지 않습니다.
+
+기존 CenterPose로 전환할 때는 YOPO를 종료한 후 원래 명령 또는 아래 명령을 사용합니다.
+
+```bash
+DISPLAY=:0 ./scripts/run_pose.sh pose_backend:=centerpose bottle 0.21
+```
+
+노트북 화면에 실시간 3D 박스, 중심, 축, 위치와 회전이 표시됩니다. Ctrl+C로 종료합니다. YOPO는 같은 컨테이너의 다른 터미널에서 `./src/ffw_yopo/scripts/live.sh stop`으로 종료할 수도 있습니다.
+
+RGB 추정은 `/yopo/detections`, 깊이 보정을 통과한 결과는 `/yopo/detections_depth`로 발행합니다. `/yopo/image_depth_visualized`에서 `RGB`로 표시된 물체는 깊이 보정을 통과하지 못한 경우입니다. [YOPO 실행 옵션과 검증 범위](src/ffw_yopo/README.md)를 참고하세요.
 
 ## 외부 소스 수정 (patches)
 

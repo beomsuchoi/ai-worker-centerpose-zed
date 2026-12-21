@@ -4,6 +4,18 @@ An independent ROS 2 Jazzy desktop client for manually calling `std_srvs/srv/Tri
 services. The English interface uses Tkinter, with no additional GUI framework.
 The launch file starts **only the UI**, not cameras, perception, task servers or robot controllers.
 
+## YOPO multi-object preview
+
+The default `pose_backend:=centerpose` keeps the existing task client. With the YOPO depth stream running, start the synchronized camera preview in a shell with the UI package installed.
+
+```bash
+ros2 launch ffw_task_ui task_ui.launch.py pose_backend:=yopo
+```
+
+The YOPO view matches JPEGs from `/yopo/image_depth_visualized/compressed` to `/yopo/depth_status` by frame and timestamp. It displays all bottle, box and can instances. **Capture coordinates** freezes the displayed image and rows. Select one depth-verified row to inspect its camera-frame position. Orange rows are uncorrected. **Resume live** clears the selection. A snapshot is a record of a past frame, and its IDs do not persist. This preview has no motion clients. The original Trigger controls remain in the CenterPose mode.
+
+To launch perception and this preview together in the Isaac ROS container, see the [YOPO instructions](../ffw_yopo/README.md).
+
 ## Start
 
 Build inside the environment where the UI runs. Do not reuse a host's absolute

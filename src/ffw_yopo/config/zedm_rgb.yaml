@@ -1,0 +1,21 @@
+/**:
+  ros__parameters:
+    general:
+      grab_resolution: 'HD720'
+      grab_frame_rate: 30
+      pub_resolution: 'NATIVE'
+      pub_frame_rate: 15.0
+    video:
+      publish_rgb: true
+    depth:
+      depth_mode: 'NONE'
+      depth_stabilization: 0
+      publish_depth_map: false
+      publish_point_cloud: false
+    pos_tracking:
+      pos_tracking_enabled: false
+      pos_tracking_mode: 'GEN_1'
+    object_detection:
+      od_enabled: false
+    body_tracking:
+      bt_enabled: false

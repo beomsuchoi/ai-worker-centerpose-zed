@@ -12,5 +12,8 @@ setup(
     maintainer='Pyo', maintainer_email='pyo@robotis.com',
     description='Manual namespace-selectable Trigger task desktop client',
     license='Apache-2.0', tests_require=['pytest'],
-    entry_points={'console_scripts': ['task_ui = ffw_task_ui.task_ui:main']},
+    entry_points={'console_scripts': [
+        'task_ui = ffw_task_ui.task_ui:main',
+        'yopo_preview = ffw_task_ui.yopo_preview:main',
+    ]},
 )
