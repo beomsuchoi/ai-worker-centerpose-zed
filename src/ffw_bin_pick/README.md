@@ -35,6 +35,10 @@ MoveIt으로 위에서 수직으로 집어 상자 밖으로 꺼냅니다.
 
 수직 하강·상승은 MoveIt `compute_cartesian_path`(5 mm마다 IK를 이어서 풂)로 먼저 계획하고, 안 되면 Pilz LIN을 씁니다.
 
+모든 리프트 높이에서 수직 자세가 안 되면 `tilt_candidates_deg`(15, 25, 35°)만큼 그리퍼를 손가락이 닫히는 축으로 기울여
+같은 순서로 다시 계획합니다. 이때 손가락 방향으로 내려가고 똑바로 올라오며, 놓을 때도 같은 기울기라서 물체는 똑바로 섭니다.
+예를 들어 50° 돌아간 박스가 가운데 근처에 있으면 수직 자세로는 어느 팔도 닿지 않아서, 기울여 잡아야 합니다.
+
 ## 시뮬레이션 데모 (RViz로 보기)
 
 로봇 없이 가짜 AI Worker로 **초기 자세 → 가상 물체 집기 → 들어 올리기 → 옆에 놓기 → 접힌 자세 복귀**를
@@ -80,6 +84,7 @@ MoveIt이 `arm_l/r_controller`의 action으로 궤적을 보내고, 그리퍼도
 | 1 | 컨테이너 | `src/zedm_centerpose_eval/scripts/run_robot.sh cereal_box 0.11` | 물병: `bottle 0.21`. depth 보정 포함 |
 | 2 | 호스트 | `ros2 launch ffw_bin_pick bin_pick_initial_pose.launch.py` | **로봇이 움직임**: 왼팔 접기 → 오른팔 접기 → 리프트 -0.05·머리. 끝나면 자동 종료 |
 | 3 | 호스트 | `ros2 launch ffw_bin_pick bin_pick_bringup.launch.py object_type:=box` | move_group + RViz + 노드. 물병: `object_type:=bottle` |
+| 3' | 호스트 | `ros2 launch ffw_bin_pick bin_pick_bringup.launch.py pose_backend:=yopo` | YOPO(`ffw_yopo`)를 쓸 때: 노드 하나가 물병·박스를 함께 집음(클래스별 설정). 캔 등 `objects:`에 없는 종류는 충돌 물체로만. 한 종류만: `object_type:=bottle` |
 
 ```bash
 ros2 service call /bin_pick/capture std_srvs/srv/Trigger {}   # 물체별 팔/파지 높이, 못 잡는 이유
@@ -130,7 +135,9 @@ ros2 launch ffw_bin_pick bin_pick.launch.py obstacle_cloud_input:=/centerpose/cl
 |---|---|
 | `tote_center_xy`, `tote_yaw_deg`, `tote_inner_size` | **TODO 실측**. 상자 안쪽 중심·방향·크기 |
 | `tote_rim_z` 0.88, `tote_depth` 0.095 | 실측값 (바닥→테두리, 테두리→안쪽 바닥) |
-| `objects.<box/bottle>.grasp_depth` | 물체 윗면에서 손끝을 얼마나 내릴지 |
+| `objects.<box/bottle>.grasp_depth` | 물체 윗면에서 손끝을 얼마나 내릴지 (박스 0.045, 물병 0.04) |
+| `approach_clearance`, `lift_clearance` | 위 자세 높이(윗면 위 0.05), 꺼낼 때 물체 바닥을 테두리·다른 물체보다 얼마나 올릴지(0.06). 놓는 곳까지 그 높이로 이동 |
+| `tilt_candidates_deg` | 수직이 안 될 때 시도할 기울기(닫히는 축 기준, 15/25/35). `[]` = 수직만 |
 | `place_hover_xyz`, `place_lower_distance` | **TODO 교시**. 꺼낸 물체 놓을 곳 (팔별, `right_arm:`) |
 | `ready_joints` | 끝나고 돌아갈 자세 (centerpose 초기 자세) |
 

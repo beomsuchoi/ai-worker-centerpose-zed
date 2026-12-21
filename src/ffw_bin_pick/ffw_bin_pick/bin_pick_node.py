@@ -16,7 +16,6 @@ Services
   ~/execute : plan and execute (needs execute_motion:=true and no MoveL controller running)
   ~/cancel  : stop between / during trajectories
 """
-import copy
 import math
 import os
 import threading
@@ -28,11 +27,13 @@ from control_msgs.action import FollowJointTrajectory
 from ffw_bin_pick.depth_top import estimate_top
 from ffw_bin_pick.grasp import (
     compute_topdown_grasp,
+    eef_rotation,
     GraspRejected,
     GraspSettings,
     object_in_eef,
     quaternion_to_rotation,
     rotation_to_quaternion,
+    tilted_grasp,
     Tote,
     wrap as wrap_angle,
 )
@@ -59,12 +60,22 @@ from trajectory_msgs.msg import JointTrajectoryPoint
 import yaml
 
 
+def eef_quaternion(yaw, tilt=0.0):
+    # Gripper pointing down (eef_rotation) as [x, y, z, w].
+    if not tilt:
+        return yaw_quaternion(yaw)
+    return list(rotation_to_quaternion(eef_rotation(yaw, tilt)))
+
+
 class NotReachable(MoveItError):
     """No grasp could be planned; raised before anything moved."""
 
 
 class BinPickNode(PickPlaceNodeBase):
     _OBJECT_LABEL_PLURAL = 'object(s)'
+    # pose_backend:=yopo: take every YOPO class. Classes that are not pick targets (see
+    # object_type) still go into the planning scene as obstacles.
+    _YOPO_CLASSES = ('box', 'bottle', 'can')
     # depth_top: CenterPose gives the 2D footprint + orientation, depth gives top height + xy.
     _POSITION_SOURCES = ('depth_top', 'cuboid_center', 'surface_depth')
     _GROUPS = {'left': 'arm_l', 'right': 'arm_r'}
@@ -79,7 +90,9 @@ class BinPickNode(PickPlaceNodeBase):
         camera = load_camera_topics()
 
         # --- Parameters ---
-        self.declare_parameter('object_type', 'box')   # box | bottle (CenterPose model in use)
+        # box | bottle (CenterPose: the model in use) | auto (YOPO: each detection's own class)
+        # empty = box with CenterPose, auto with YOPO
+        self.declare_parameter('object_type', '')
         self.declare_parameter('detections_topic', '')
         self.declare_parameter('camera_info_topic', camera['camera_info'])
         self.declare_parameter('depth_topic', camera['depth'])
@@ -121,19 +134,35 @@ class BinPickNode(PickPlaceNodeBase):
 
         # --- Calibration ---
         calib = self._load_calibration('bin_pick_calibration.yaml')
+        calib = self._apply_pose_backend(calib)
         self.fixed_grasp_z = 0.0          # base-class hook; grasp z comes from the cuboid
         self._init_position_source(calib)
         if self.position_source not in ('depth_top', 'cuboid_center'):
             raise ValueError('bin picking needs position_source: depth_top or cuboid_center')
-        self.tote = self._tote_from(calib)
+        # The tote / table are measured with the camera like the objects, so they get the same
+        # camera -> arm correction as every detected object (grasp_offset_xyz, top level).
+        self.scene_offset = np.array(
+            [float(v) for v in calib.get('grasp_offset_xyz', [0.0, 0.0, 0.0])])
+        self.table = calib.get('table')
+        self.tote = self._tote_from(calib, offset=self.scene_offset)
         self.objects_calib = calib['objects']
-        if self.object_type not in self.objects_calib:
-            raise ValueError(f'object_type must be one of {list(self.objects_calib)}')
+        if not self.object_type:
+            self.object_type = 'auto' if self.pose_backend == 'yopo' else 'box'
+        if self.object_type == 'auto':
+            if self.pose_backend != 'yopo':
+                raise ValueError('object_type auto needs pose_backend:=yopo (CenterPose '
+                                 'detections carry no class); use box or bottle')
+        elif self.object_type not in self.objects_calib:
+            raise ValueError(
+                f'object_type must be auto or one of {list(self.objects_calib)}')
         self.grasp_calib = calib
-        self.grasp_settings = self._grasp_settings(self.object_type)
+        # Defaults for items without their own settings (virtual test fallbacks etc.).
+        default_type = (self.object_type if self.object_type != 'auto'
+                        else next(iter(self.objects_calib)))
+        self.grasp_settings = self._grasp_settings(default_type)
         self.gripper_open_position = float(calib['gripper_open_position'])
         self.gripper_closed_position = float(
-            self.objects_calib[self.object_type]['gripper_closed_position'])
+            self.objects_calib[default_type]['gripper_closed_position'])
         self.virtual_test = calib.get('virtual_test')
         self.bottom_check_tolerance = float(calib['bottom_check_tolerance'])
         # Lift heights tried (nearest to the current one first) when an object is out of reach.
@@ -186,7 +215,9 @@ class BinPickNode(PickPlaceNodeBase):
         self.get_logger().info(f'  detections: {self.detections_topic}')
         self.get_logger().info(
             f'  tote center={self.tote.center_xy} inner={self.tote.inner_size} '
-            f'rim z={self.tote.rim_z:.3f} floor z={self.tote.floor_z:.3f}')
+            f'rim z={self.tote.rim_z:.3f} floor z={self.tote.floor_z:.3f}'
+            + (f' table top z={self.tote.table["top_z"]:.3f}' if self.tote.table else '')
+            + f' (measured values + grasp_offset_xyz {self.scene_offset.tolist()})')
         if cloud_in:
             self.get_logger().info(
                 f'  obstacle cloud: {cloud_in} -> '
@@ -197,7 +228,12 @@ class BinPickNode(PickPlaceNodeBase):
 
     # --- Calibration ---
     def _load_calibration(self, filename):
-        path = os.path.join(get_package_share_directory('ffw_bin_pick'), 'config', filename)
+        # calibration_file: another YAML with the same layout (tests); default = package config.
+        if not self.has_parameter('calibration_file'):
+            self.declare_parameter('calibration_file', '')
+        path = (self.get_parameter('calibration_file').value
+                or os.path.join(get_package_share_directory('ffw_bin_pick'), 'config', filename))
+        self.get_logger().info(f'  calibration: {path}')
         with open(path) as f:
             return yaml.safe_load(f)[self.get_name()]['ros__parameters']
 
@@ -227,13 +263,28 @@ class BinPickNode(PickPlaceNodeBase):
             round_yaw_candidates_deg=list(obj.get('yaw_candidates_deg', [0.0])),
         )
 
+    def _grasp_tilts(self, object_type):
+        # Fallback grasp tilts (deg -> rad), tried only when the vertical grasp is out of reach.
+        obj = self.objects_calib[object_type]
+        values = obj.get('tilt_candidates_deg', self.grasp_calib.get('tilt_candidates_deg', []))
+        return [math.radians(float(v)) for v in values if abs(float(v)) > 1e-6]
+
     @staticmethod
-    def _tote_from(calib):
+    def _tote_from(calib, table=None, offset=None):
+        # offset: shift (x, y, z) applied to the tote and its table (camera -> arm frame).
+        dx, dy, dz = (float(v) for v in (offset if offset is not None else (0, 0, 0)))
+        table = calib.get('table', table)
+        if table:
+            table = {'x_range': [float(v) + dx for v in table['x_range']],
+                     'y_range': [float(v) + dy for v in table['y_range']],
+                     'top_z': float(table['top_z']) + dz}
+        cx, cy = (float(v) for v in calib['tote_center_xy'])
         return Tote(
-            center_xy=tuple(calib['tote_center_xy']),
+            table=table,
+            center_xy=(cx + dx, cy + dy),
             yaw=math.radians(float(calib['tote_yaw_deg'])),
             inner_size=tuple(calib['tote_inner_size']),
-            rim_z=float(calib['tote_rim_z']),
+            rim_z=float(calib['tote_rim_z']) + dz,
             depth=float(calib['tote_depth']),
             wall_thickness=float(calib['tote_wall_thickness']),
         )
@@ -278,18 +329,28 @@ class BinPickNode(PickPlaceNodeBase):
 
         arm = self._select_arm(center_base[1])
         center_base = center_base + self.arm_cfg[arm].grasp_offset_xyz
-        settings = copy.copy(self.grasp_settings)
-        settings.yaw_bias_deg = self.arm_cfg[arm].yaw_bias_deg
+        object_type, not_target = self._target_type(detection)
         obstacle = (center_base, size, rotation_to_quaternion(rotation))
         item = {'arm': arm, 'pixel_u': u, 'obstacle': obstacle, 'grasp': None,
-                'center': center_base, 'rotation': rotation, 'size': size, 'reason': ''}
-        try:
-            grasp = compute_topdown_grasp(center_base, rotation, size, self.tote, settings)
-            item['grasp'] = grasp
-            target = grasp.position
-        except GraspRejected as exc:
-            item['reason'] = str(exc)
+                'center': center_base, 'rotation': rotation, 'size': size, 'reason': '',
+                'object_type': object_type}
+        if not_target:
+            item['reason'] = not_target
             target = center_base
+        else:
+            settings = self._grasp_settings(object_type)
+            settings.yaw_bias_deg = self.arm_cfg[arm].yaw_bias_deg
+            item['gripper_closed'] = float(
+                self.objects_calib[object_type]['gripper_closed_position'])
+            item['lift_clearance'] = settings.lift_clearance
+            item['tilts'] = self._grasp_tilts(object_type)
+            try:
+                grasp = compute_topdown_grasp(center_base, rotation, size, self.tote, settings)
+                item['grasp'] = grasp
+                target = grasp.position
+            except GraspRejected as exc:
+                item['reason'] = str(exc)
+                target = center_base
         item['pose'] = pose_stamped(self.target_frame, target, yaw_quaternion(0.0))
 
         if log:
@@ -319,6 +380,19 @@ class BinPickNode(PickPlaceNodeBase):
                         'may be off')
         return item
 
+    def _target_type(self, detection):
+        # (object type whose grasp settings to use, reason it is not a pick target or '').
+        # CenterPose: every detection is object_type. YOPO: the detection's class; with a
+        # fixed object_type, other classes stay in the scene as obstacles only.
+        if self.pose_backend != 'yopo':
+            return self.object_type, ''
+        cls = self._detection_class(detection)
+        if self.object_type != 'auto' and cls != self.object_type:
+            return cls, f'{cls}: obstacle only (object_type={self.object_type})'
+        if cls not in self.objects_calib:
+            return cls, f'{cls}: no objects.{cls} grasp settings (obstacle only)'
+        return cls, ''
+
     def _depth_top(self, detection, camera_info, depth_image, depth_msg, camera_transform):
         depth = np.asarray(depth_image, dtype=np.float64)
         if depth_msg.encoding == '16UC1':
@@ -335,10 +409,11 @@ class BinPickNode(PickPlaceNodeBase):
 
     def _format_capture_line(self, item):
         p = item['center']
+        kind = item.get('object_type') or ''
         if item['grasp'] is None:
-            return f'SKIP ({p[0]:.3f}, {p[1]:.3f}): {item["reason"]}'
+            return f'SKIP {kind} ({p[0]:.3f}, {p[1]:.3f}): {item["reason"]}'
         g = item['grasp']
-        return (f'{item["arm"]} arm ({p[0]:.3f}, {p[1]:.3f}) grasp z={g.position[2]:.3f} '
+        return (f'{kind} {item["arm"]} arm ({p[0]:.3f}, {p[1]:.3f}) grasp z={g.position[2]:.3f} '
                 f'h={g.height:.3f} w={g.width:.3f}')
 
     # --- Services ---
@@ -362,7 +437,7 @@ class BinPickNode(PickPlaceNodeBase):
     def _virtual_item(self):
         # One object standing on the floor of the virtual tote (calibration virtual_test:).
         vt = self.virtual_test
-        tote = self._tote_from(vt)
+        tote = self._tote_from(vt, self.tote.table)   # arm-frame table by default
         object_type = vt['object_type']
         sx, sy, height = (float(v) for v in vt['object_size'])
         size = np.array([sx, sy, height])
@@ -382,6 +457,7 @@ class BinPickNode(PickPlaceNodeBase):
                 'gripper_closed': float(
                     self.objects_calib[object_type]['gripper_closed_position']),
                 'lift_clearance': settings.lift_clearance,
+                'tilts': self._grasp_tilts(object_type),
                 'pose': pose_stamped(self.target_frame, grasp.position, yaw_quaternion(0.0))}
         return item, tote
 
@@ -620,13 +696,15 @@ class BinPickNode(PickPlaceNodeBase):
             self.get_logger().info(f'{label}: lift PTP failed ({exc}); OMPL')
             return self.moveit.plan_joints('lift', ['lift_joint'], [target], **kwargs)
 
-    def _move_free(self, arm, xyz, yaws, start, label, flip=True):
+    def _move_free(self, arm, xyz, yaws, start, label, flip=True, tilt=0.0):
         # Free-space move of the eef to xyz pointing down, with the arm configuration CLOSEST to
         # the start (the arm has 7 joints, so many elbow positions reach the same hand pose and
         # OMPL alone picks one at random -> wide swings). yaw and yaw+180 deg are the same grasp
         # for a two-finger gripper but different wrist solutions, so both are tried.
         # Returns (trajectory, start_state, yaw). Pilz PTP (straight line in joint space) first,
         # OMPL to the same joint goal if that line is blocked.
+        # tilt: lean about the finger closing axis (eef_rotation); xyz may then be a function of
+        # the yaw, as the eef position of a tilted grasp depends on the wrist direction.
         group, link = self._GROUPS[arm], self._eef(arm)
         arm_names = self._arm_joint_names(arm)
         seed = start if start is not None else self._current_arm_joints(arm)
@@ -634,7 +712,8 @@ class BinPickNode(PickPlaceNodeBase):
         best = None
         for yaw in yaws:
             for candidate in ((yaw, yaw + math.pi) if flip else (yaw,)):
-                pose = pose_stamped(self.target_frame, xyz, yaw_quaternion(candidate))
+                where = xyz(candidate) if callable(xyz) else xyz
+                pose = pose_stamped(self.target_frame, where, eef_quaternion(candidate, tilt))
                 for _ in range(4):
                     solution = self.moveit.compute_ik(group, link, pose, self._ctx(seed, arm))
                     if solution is None:
@@ -647,7 +726,9 @@ class BinPickNode(PickPlaceNodeBase):
                     if best is None or cost < best[0]:
                         best = (cost, solution, candidate)
         if best is None:
-            raise MoveItError(f'no IK solution at ({xyz[0]:.3f}, {xyz[1]:.3f}, {xyz[2]:.3f})')
+            where = xyz(yaws[0]) if callable(xyz) else xyz
+            raise MoveItError(f'no IK solution at ({where[0]:.3f}, {where[1]:.3f}, '
+                              f'{where[2]:.3f})')
         _, (names, goal), yaw = best
         kwargs = dict(start_joints=self._ctx(start, arm), velocity_scaling=self.velocity_scaling,
                       acceleration_scaling=self.velocity_scaling)
@@ -736,47 +817,71 @@ class BinPickNode(PickPlaceNodeBase):
         step('plan approach')
         pre_xyz = (x, y, g.pregrasp_z)
 
-        def plan_approach():
+        def grasp_points(yaw_c, tilt_c):
+            # (grasp, pregrasp) eef positions; vertical: straight above the grasp point.
+            if not tilt_c:
+                return (x, y, z), pre_xyz
+            eef, pre = tilted_grasp(g, yaw_c, tilt_c)
+            return tuple(eef), tuple(pre)
+
+        def plan_approach(tilt):
             tries = [(yaw, True) for yaw in g.yaw_candidates]
             while tries:
                 yaw_try, flip = tries.pop(0)
                 try:
-                    t_pre, start_state, yaw = self._move_free(arm, pre_xyz, [yaw_try], None,
-                                                              label, flip=flip)
-                    q = yaw_quaternion(yaw)
-                    down = pose_stamped(frame, (x, y, z), q)
-                    up = pose_stamped(frame, (x, y, lift_z), q)
+                    t_pre, start_state, yaw = self._move_free(
+                        arm, lambda c: grasp_points(c, tilt)[1], [yaw_try], None, label,
+                        flip=flip, tilt=tilt)
+                    q = eef_quaternion(yaw, tilt)
+                    grasp_xyz = grasp_points(yaw, tilt)[0]
+                    # The object rises with the eef: same rise as the vertical grasp.
+                    up_xyz = (grasp_xyz[0], grasp_xyz[1], grasp_xyz[2] + lift_z - z)
+                    down = pose_stamped(frame, grasp_xyz, q)
+                    up = pose_stamped(frame, up_xyz, q)
                     t_down = lin(down, last_joint_state(t_pre))
                     lin(up, last_joint_state(t_down))
-                    return yaw, down, up, t_pre, t_down, start_state
+                    return yaw, tilt, grasp_xyz, down, up, t_pre, t_down, start_state
                 except MoveItError as exc:
                     self.get_logger().warn(
-                        f'{label}: yaw {math.degrees(yaw_try):.0f} deg: {exc}')
+                        f'{label}: yaw {math.degrees(yaw_try):.0f} deg'
+                        f'{f", tilt {math.degrees(tilt):.0f} deg" if tilt else ""}: {exc}')
                     if flip:
                         # Same grasp with the wrist turned 180 deg (other arm configuration).
                         tries.insert(0, (wrap_angle(yaw_try + math.pi), False))
             return None
 
         # Try at the current lift height first, then lower ones (the camera looks from the
-        # initial height; far objects are only reachable with the lift lowered).
+        # initial height; far objects are only reachable with the lift lowered). A vertical
+        # grasp at every lift height first; then the gripper leaned about its closing axis
+        # (some box orientations / far spots have no vertical IK solution at all).
         home_lift = self._current_lift()
         chosen, pick_lift = None, home_lift
         others = sorted((v for v in self.lift_candidates if abs(v - home_lift) > 0.005),
                         key=lambda v: abs(v - home_lift))
-        for lift in [home_lift] + others:
-            self._lift_override = None if lift == home_lift else lift
-            if lift != home_lift:
-                self.get_logger().info(f'{label}: trying with the lift at {lift:.3f}')
-            chosen = plan_approach()
+        for tilt in [0.0] + list(item.get('tilts', [])):
+            if tilt:
+                self.get_logger().info(f'{label}: trying the grasp tilted '
+                                       f'{math.degrees(tilt):.0f} deg')
+            for lift in [home_lift] + others:
+                self._lift_override = None if lift == home_lift else lift
+                if lift != home_lift:
+                    self.get_logger().info(f'{label}: trying with the lift at {lift:.3f}')
+                chosen = plan_approach(tilt)
+                if chosen is not None:
+                    pick_lift = lift
+                    break
             if chosen is not None:
-                pick_lift = lift
                 break
         if chosen is None:
             self._lift_override = None
             raise NotReachable('no reachable collision-free top-down grasp at any lift height')
-        yaw, down, up, t_pre, t_down, start_state = chosen
+        yaw, tilt, grasp_xyz, down, up, t_pre, t_down, start_state = chosen
+        pre_xyz = grasp_points(yaw, tilt)[1]
+        z_grasp = grasp_xyz[2]
+        item['grasp_tilt'], item['grasp_xyz'] = tilt, grasp_xyz
         self.get_logger().info(
-            f'{label}: grasp yaw {math.degrees(yaw):.0f} deg, lift {pick_lift:.3f}')
+            f'{label}: grasp yaw {math.degrees(yaw):.0f} deg'
+            f'{f", tilted {math.degrees(tilt):.0f} deg" if tilt else ""}, lift {pick_lift:.3f}')
 
         if pick_lift != home_lift:
             step(f'move the lift to {pick_lift:.3f}')
@@ -794,7 +899,7 @@ class BinPickNode(PickPlaceNodeBase):
             raise MoveItError('gripper open failed')
         step('move above object')
         t_pre = run(t_pre, lambda: self._move_free(arm, pre_xyz, [yaw], None, label,
-                                                   flip=False)[0])
+                                                   flip=False, tilt=tilt)[0])
         step('descend')
         t_down = run(t_down, lambda: lin(down, None))
 
@@ -827,20 +932,23 @@ class BinPickNode(PickPlaceNodeBase):
         step('move to place hover')
         # Never put the object down lower than the height it was picked at (eef z).
         lowered_xyz = list(cfg.place_hover_xyz)
-        lowered_xyz[2] = max(lowered_xyz[2] - cfg.place_lower_distance, z)
+        lowered_xyz[2] = max(lowered_xyz[2] - cfg.place_lower_distance, z_grasp)
         hover_xyz = list(cfg.place_hover_xyz)
-        hover_xyz[2] = max(hover_xyz[2], lowered_xyz[2] + 0.03)
+        # Carry the object out at the lift height (it cleared the rim and the neighbours there)
+        # and only go down at the place: a lower hover dipped it while crossing the wall.
+        hover_xyz[2] = max(hover_xyz[2], lowered_xyz[2] + 0.03, lift_z)
         self.get_logger().info(f'{label}: place hover z={hover_xyz[2]:.3f}, release at '
-                               f'z={lowered_xyz[2]:.3f} (picked at z={z:.3f})')
+                               f'z={lowered_xyz[2]:.3f} (picked at z={z_grasp:.3f})')
         start = None if execute else last_joint_state(t_up)
         place_tries = [(math.radians(cfg.place_yaw_deg), True)]
         planned = None
         while place_tries and planned is None:
             yaw_try, flip = place_tries.pop(0)
             try:
+                # Same tilt as the grasp: the held object stays upright.
                 planned, _, place_yaw = self._move_free(arm, hover_xyz, [yaw_try],
-                                                        start, label, flip=flip)
-                lin(pose_stamped(frame, lowered_xyz, yaw_quaternion(place_yaw)),
+                                                        start, label, flip=flip, tilt=tilt)
+                lin(pose_stamped(frame, lowered_xyz, eef_quaternion(place_yaw, tilt)),
                     last_joint_state(planned))
             except MoveItError as exc:
                 planned = None
@@ -850,8 +958,8 @@ class BinPickNode(PickPlaceNodeBase):
         if planned is None:
             raise MoveItError('place pose not reachable with a straight lowering')
         t_hover = run(planned, lambda: self._move_free(arm, hover_xyz, [place_yaw],
-                                                       None, label, flip=False)[0])
-        place_q = yaw_quaternion(place_yaw)
+                                                       None, label, flip=False, tilt=tilt)[0])
+        place_q = eef_quaternion(place_yaw, tilt)
         hover = pose_stamped(frame, hover_xyz, place_q)
         lowered = pose_stamped(frame, lowered_xyz, place_q)
         step('lower to place')
@@ -907,7 +1015,8 @@ class BinPickNode(PickPlaceNodeBase):
                          max(0.01, top - bottom)])
         center = np.array(item['center'], dtype=float)
         center[2] = (top + bottom) / 2
-        rel = object_in_eef(g, yaw, center, upright)
+        rel = object_in_eef(g, yaw, center, upright, item.get('grasp_tilt', 0.0),
+                            item.get('grasp_xyz'))
         self.moveit.attach_box(object_id, self._eef(arm), rel[:3, 3], dims,
                                rotation_to_quaternion(rel[:3, :3]), self._GRIPPER_LINKS[arm])
         item['attached'] = True

@@ -36,6 +36,8 @@ class Tote:
     rim_z: float = 0.347               # top of the walls
     depth: float = 0.095               # rim -> inner floor
     wall_thickness: float = 0.01
+    # Optional table the tote stands on (base frame, axis-aligned): dict(x_range, y_range, top_z)
+    table: dict = None
 
     @property
     def floor_z(self):
@@ -71,7 +73,13 @@ class Tote:
             ('tote_wall_right', 0.0, -(ly + t) / 2, lx, t),
         ):
             boxes.append((name, (*world(px, py), self.rim_z / 2), (sx, sy, self.rim_z)))
-        return [(n, ctr, size, self.yaw) for n, ctr, size in boxes]
+        out = [(n, ctr, size, self.yaw) for n, ctr, size in boxes]
+        if self.table:
+            (x0, x1), (y0, y1) = self.table['x_range'], self.table['y_range']
+            top = float(self.table['top_z'])
+            out.append(('tote_table', ((x0 + x1) / 2, (y0 + y1) / 2, top / 2),
+                        (x1 - x0, y1 - y0, top), 0.0))
+        return out
 
 
 @dataclass
@@ -125,9 +133,38 @@ def yaw_for_closing_direction(direction_xy):
     return wrap_half_turn(math.atan2(-direction_xy[0], direction_xy[1]))
 
 
-def eef_rotation(yaw):
+def eef_rotation(yaw, tilt=0.0):
+    # Rz(yaw) @ Ry(tilt): tilt leans the fingers about their closing axis (eef +Y), so both
+    # fingers stay on the same two faces of the object (used when the vertical grasp is out of
+    # reach).
     c, s = math.cos(yaw), math.sin(yaw)
-    return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+    rz = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+    if not tilt:
+        return rz
+    ct, st = math.cos(tilt), math.sin(tilt)
+    return rz @ np.array([[ct, 0.0, st], [0.0, 1.0, 0.0], [-st, 0.0, ct]])
+
+
+# Half the gripper body thickness along eef X: a tilted palm dips this * sin(tilt) lower on one
+# side, so a tilted grasp goes that much less deep.
+PALM_HALF_THICKNESS = 0.03
+
+
+def tilted_grasp(grasp, yaw, tilt, gripper=None):
+    """(eef position, pregrasp position) for the grasp leaned by `tilt` about the closing axis.
+
+    The open fingertips' center stays where the vertical grasp puts it (less the palm dip), the
+    approach runs along the fingers and starts at the grasp's pregrasp height.
+    """
+    gripper = gripper or GripperGeometry()
+    rot = eef_rotation(yaw, tilt)
+    tips = np.asarray(grasp.position, dtype=float) + np.array([0.0, 0.0,
+                                                               gripper.fingertip_offset])
+    tips[2] += PALM_HALF_THICKNESS * abs(math.sin(tilt))
+    eef = tips - rot @ np.array([0.0, 0.0, gripper.fingertip_offset])
+    axis = rot @ np.array([0.0, 0.0, 1.0])            # from the fingers towards the wrist
+    distance = max(0.0, grasp.pregrasp_z - eef[2]) / max(axis[2], 0.2)
+    return eef, eef + axis * distance
 
 
 def compute_topdown_grasp(center, rotation, size, tote, settings, gripper=GripperGeometry()):
@@ -198,11 +235,11 @@ def compute_topdown_grasp(center, rotation, size, tote, settings, gripper=Grippe
     return grasp
 
 
-def object_in_eef(grasp, yaw, center, rotation):
+def object_in_eef(grasp, yaw, center, rotation, tilt=0.0, position=None):
     # Object pose relative to the eef at the grasp, for attaching it to the gripper.
     t_eef = np.eye(4)
-    t_eef[:3, :3] = eef_rotation(yaw)
-    t_eef[:3, 3] = grasp.position
+    t_eef[:3, :3] = eef_rotation(yaw, tilt)
+    t_eef[:3, 3] = grasp.position if position is None else position
     t_obj = np.eye(4)
     t_obj[:3, :3] = rotation
     t_obj[:3, 3] = center

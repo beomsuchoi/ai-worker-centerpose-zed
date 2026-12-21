@@ -1,5 +1,5 @@
 diff --git a/ffw_centerpose/config/ffw_sg2_rev1_follower/centerpose_bottle_calibration.yaml b/ffw_centerpose/config/ffw_sg2_rev1_follower/centerpose_bottle_calibration.yaml
-index b3a47f9..f177e38 100644
+index b3a47f9..2c4734d 100644
 --- a/ffw_centerpose/config/ffw_sg2_rev1_follower/centerpose_bottle_calibration.yaml
 +++ b/ffw_centerpose/config/ffw_sg2_rev1_follower/centerpose_bottle_calibration.yaml
 @@ -1,7 +1,13 @@
@@ -17,7 +17,7 @@ index b3a47f9..f177e38 100644
      grasp_orientation_xyzw:
        [-0.0657237321138382, -0.6881383657455444, -0.06250208616256714, 0.7198885083198547]
      box_slot_1_position_xyz: [0.6468760967254639, 0.36483344435691833, 0.9507306218147278]
-@@ -12,3 +18,21 @@ centerpose_bottle:
+@@ -12,3 +18,44 @@ centerpose_bottle:
        [0.13866588473320007, -0.6788055896759033, 0.13322767615318298, 0.7086924910545349]
      box_place_z_offset: 0.1093128323554992
      home_position_xyz: [0.13451801240444183, 0.2999741733074188, 0.9742214239120483]
@@ -39,8 +39,31 @@ index b3a47f9..f177e38 100644
 +      box_slot_2_position_xyz: [0.6272304654121399, -0.2589269280433655, 0.9516366720199585]
 +      box_slot_2_orientation_xyzw: [-0.13866588473320007, -0.6788055896759033, -0.13322767615318298, 0.7086924910545349]
 +      home_position_xyz: [0.13451801240444183, -0.2999741733074188, 0.9742214239120482]
++
++    # pose_backend:=yopo (these keys override the values above; right_arm: merged key by key)
++    # cuboid_center: YOPO's depth-refined center (/yopo/detections_depth; works on a table and,
++    #   since YOPO d62a541, inside a tote). surface_depth (+ <object>_depth_center_offset) with
++    #   /yopo/detections is the fallback when the refined array stays empty.
++    # grasp_z_source measured: grasp at the measured center height instead of fixed_grasp_z,
++    #   which was taught on one table (0.824 = 14 cm below the floor of a tote on the current
++    #   table).
++    # place_z_follows_grasp: the place poses were taught on that same table (place z = grasp z
++    #   + ~2 cm), so they are raised by (measured grasp z - fixed_grasp_z) as well.
++    # path_check: capture sweeps the hand (and the held object) along every MoveL segment
++    #   through the current depth frame and marks the object BLOCKED (execute refuses) when
++    #   something is in the way: a tote wall in front of the object, a table above a taught
++    #   place/home pose, another object. The place/home poses are still the taught ones.
++    # Offsets: STARTING VALUES for a true center, not tuned with YOPO. Check capture first.
++    yopo:
++      position_source: cuboid_center
++      grasp_z_source: measured
++      place_z_follows_grasp: true
++      path_check: true
++      grasp_position_offset: [0.0, 0.0, 0.0]
++      right_arm:
++        grasp_position_offset: [0.0, 0.0, 0.0]
 diff --git a/ffw_centerpose/config/ffw_sg2_rev1_follower/centerpose_box_calibration.yaml b/ffw_centerpose/config/ffw_sg2_rev1_follower/centerpose_box_calibration.yaml
-index 6c927c7..0418131 100644
+index 6c927c7..eea9486 100644
 --- a/ffw_centerpose/config/ffw_sg2_rev1_follower/centerpose_box_calibration.yaml
 +++ b/ffw_centerpose/config/ffw_sg2_rev1_follower/centerpose_box_calibration.yaml
 @@ -3,11 +3,15 @@ centerpose_box:
@@ -61,7 +84,7 @@ index 6c927c7..0418131 100644
      tool_orientation_offset_xyzw: [0.0, 0.0, 0.0, 1.0]
      box_yaw_reference_orientation_xyzw:
        [-0.6272754451461677, 0.2145960107465087, -0.6681762105760168, 0.33766050954862303]
-@@ -36,3 +40,31 @@ centerpose_box:
+@@ -36,3 +40,59 @@ centerpose_box:
      home_position_xyz: [0.13451801240444183, 0.2999741733074188, 0.9742214239120483]
      home_orientation_xyzw:
        [-0.0657237321138382, -0.6881383657455444, -0.06250208616256714, 0.7198885083198547]
@@ -93,6 +116,34 @@ index 6c927c7..0418131 100644
 +      home_orientation_xyzw: [0.0657237321138382, -0.6881383657455444, 0.06250208616256714, 0.7198885083198547]
 +      roll_clamp_min_deg: -60.0
 +      roll_clamp_max_deg: 60.0
++
++    # pose_backend:=yopo (these keys override the values above; right_arm: merged key by key)
++    # cuboid_center: YOPO's depth-refined center (/yopo/detections_depth; works on a table and,
++    #   since YOPO d62a541, inside a tote). surface_depth (+ <object>_depth_center_offset) with
++    #   /yopo/detections is the fallback when the refined array stays empty.
++    # grasp_z_source measured: grasp at the measured center height instead of fixed_grasp_z,
++    #   which was taught on one table (0.824 = 14 cm below the floor of a tote on the current
++    #   table).
++    # place_z_follows_grasp: the place poses were taught on that same table (place z = grasp z
++    #   + ~2 cm), so they are raised by (measured grasp z - fixed_grasp_z) as well.
++    # path_check: capture sweeps the hand (and the held object) along every MoveL segment
++    #   through the current depth frame and marks the object BLOCKED (execute refuses) when
++    #   something is in the way: a tote wall in front of the object, a table above a taught
++    #   place/home pose, another object. The place/home poses are still the taught ones.
++    # Offsets: STARTING VALUES for a true center, not tuned with YOPO. Check capture first.
++    yopo:
++      position_source: cuboid_center
++      grasp_z_source: measured
++      place_z_follows_grasp: true
++      path_check: true
++      grasp_position_offset: [0.0, -0.03, 0.0]
++      # Box axes: the node re-labels YOPO's axes (Y = the one closest to up, X = the longer
++      # horizontal side), the convention the yaw reference was taught with. If the captured
++      # box_yaw is off by a constant (e.g. 90 deg) for a box placed at yaw 0, put that
++      # rotation here (local frame, xyzw); identity = none.
++      object_orientation_offset_xyzw: [0.0, 0.0, 0.0, 1.0]
++      right_arm:
++        grasp_position_offset: [0.0, 0.03, 0.0]
 diff --git a/ffw_centerpose/config/ffw_sg2_rev1_follower/centerpose_shoe_calibration.yaml b/ffw_centerpose/config/ffw_sg2_rev1_follower/centerpose_shoe_calibration.yaml
 index 149150e..acb402d 100644
 --- a/ffw_centerpose/config/ffw_sg2_rev1_follower/centerpose_shoe_calibration.yaml
@@ -144,10 +195,18 @@ index 149150e..acb402d 100644
 +      place_slot_2_position_xyz: [0.45977485179901123, -0.22981253385543823, 0.9466336965560913]
 +      place_slot_2_orientation_xyzw: [0.0023092320188879967, 0.008429071865975857, -0.028931625187397003, 0.9995430707931519]
 diff --git a/ffw_centerpose/ffw_centerpose/centerpose_bottle.py b/ffw_centerpose/ffw_centerpose/centerpose_bottle.py
-index 34e6495..0716bc3 100644
+index 34e6495..4cf88b9 100644
 --- a/ffw_centerpose/ffw_centerpose/centerpose_bottle.py
 +++ b/ffw_centerpose/ffw_centerpose/centerpose_bottle.py
-@@ -34,7 +34,7 @@ class CenterposeBottle(PickPlaceNodeBase):
+@@ -27,6 +27,7 @@ from rclpy.executors import ExternalShutdownException
+ 
+ class CenterposeBottle(PickPlaceNodeBase):
+     _OBJECT_LABEL_PLURAL = 'bottle(s)'
++    _YOPO_CLASSES = ('bottle',)
+ 
+     def __init__(self):
+         super().__init__('centerpose_bottle')
+@@ -34,7 +35,7 @@ class CenterposeBottle(PickPlaceNodeBase):
          camera = load_camera_topics()
  
          # --- Parameters ---
@@ -156,9 +215,11 @@ index 34e6495..0716bc3 100644
          self.declare_parameter('camera_info_topic', '/camera_info')
          self.declare_parameter('depth_topic', camera['depth'])
          self.declare_parameter('depth_window', 5)
-@@ -83,30 +83,47 @@ class CenterposeBottle(PickPlaceNodeBase):
+@@ -82,31 +83,50 @@ class CenterposeBottle(PickPlaceNodeBase):
+ 
          # --- Measured calibration ---
          calib = self._load_calibration('centerpose_bottle_calibration.yaml')
++        calib = self._apply_pose_backend(calib)
          self.fixed_grasp_z = float(calib['fixed_grasp_z'])
 -        self.grasp_position_offset = calib['grasp_position_offset']
 -        self.grasp_orientation = self._normalized(calib['grasp_orientation_xyzw'])
@@ -180,6 +241,7 @@ index 34e6495..0716bc3 100644
 +        self.bottle_depth_center_offset = float(calib.get('bottle_depth_center_offset', 0.0))
 +        self._depth_center_offset = self.bottle_depth_center_offset
 +        self._init_position_source(calib)
++        self._init_motion_checks(calib)
 +
 +        # Per-arm grasp/place calibration (right arm = top level + right_arm: overrides)
 +        self.arm_cfg = self._init_arms(calib, self._read_arm_calibration)
@@ -222,7 +284,7 @@ index 34e6495..0716bc3 100644
  
      # --- Detection -> pose conversion ---
      def _process_single_detection(
-@@ -130,39 +147,48 @@ class CenterposeBottle(PickPlaceNodeBase):
+@@ -130,39 +150,49 @@ class CenterposeBottle(PickPlaceNodeBase):
              return None
  
          transform_q, t = camera_transform
@@ -241,7 +303,8 @@ index 34e6495..0716bc3 100644
 -        pose.pose.orientation = self._quaternion_message(self.grasp_orientation)
 +        pose.pose.position.x = float(point[0] + cfg.grasp_position_offset[0])
 +        pose.pose.position.y = float(point[1] + cfg.grasp_position_offset[1])
-+        pose.pose.position.z = fixed_z + cfg.grasp_position_offset[2]
++        grasp_z = self._grasp_z(point, fixed_z)
++        pose.pose.position.z = grasp_z + cfg.grasp_position_offset[2]
 +        pose.pose.orientation = self._quaternion_message(cfg.grasp_orientation)
  
          self.object_pose_pub.publish(pose)
@@ -253,12 +316,14 @@ index 34e6495..0716bc3 100644
                  f'[{index}] pixel=({u:.0f}, {v:.0f})/{camera_info.width}, '
                  f'real camera xyz=({real_point_cam[0]:.3f}, {real_point_cam[1]:.3f}, '
 -                f'{real_point_cam[2]:.3f}), fixed z={fixed_z:.3f}, target=('
-+                f'{real_point_cam[2]:.3f}), fixed z={fixed_z:.3f}, {arm} arm target=('
++                f'{real_point_cam[2]:.3f}), grasp z={grasp_z:.3f} ({self.grasp_z_source}), '
++                f'{arm} arm target=('
                  f'{pose.pose.position.x:.3f}, {pose.pose.position.y:.3f}, '
                  f'{pose.pose.position.z:.3f})'
              )
 -        return {'pose': pose, 'pixel_u': u}
-+        return {'pose': pose, 'pixel_u': u, 'arm': arm}
++        return {'pose': pose, 'pixel_u': u, 'arm': arm,
++                'object': self._object_geometry(detection, camera_transform, point)}
  
      def _execute_queue(self, queue):
          # Pick and place every captured bottle in order.
@@ -273,23 +338,20 @@ index 34e6495..0716bc3 100644
 -                    if not self._pick_and_place(item['pose'], slot, label):
 +                    arm = item['arm']
 +                    label = f'bottle {index + 1}/{len(queue)} ({arm} arm)'
-+                    slots = self.arm_cfg[arm].box_slots
-+                    # Slots fill per arm: each arm's 1st bottle -> its slot 1, and so on.
-+                    slot = slots[min(picked_per_arm[arm], len(slots) - 1)]
++                    slot = self._slot_for(arm, picked_per_arm[arm])
 +                    picked_per_arm[arm] += 1
 +                    if not self._pick_and_place(item['pose'], slot, arm, label):
                          if self.cancel_event.is_set():
                              return
                          self.get_logger().error(f'{label} failed; continuing with next bottle')
-@@ -172,12 +198,14 @@ class CenterposeBottle(PickPlaceNodeBase):
+@@ -172,12 +202,13 @@ class CenterposeBottle(PickPlaceNodeBase):
                  self.execution_step = 'idle'
  
      # --- Pick/place motion ---
 -    def _pick_and_place(self, grasp_pose, slot, label='bottle'):
 -        # Run the full pick (insert->close->lift) then place (hover->lower->release) sequence.
-+    def _pick_and_place(self, grasp_pose, slot, arm, label='bottle'):
-+        # Run the full pick (insert->close->lift) then place (hover->lower->release) sequence
-+        # with `arm`.
++    def _build_poses(self, grasp_pose, slot, arm):
++        # Every target pose of one pick and place, shared by execution and the path check.
 +        cfg = self.arm_cfg[arm]
          pregrasp_pose = self._copy_pose(grasp_pose)
 -        pregrasp_pose.pose.position.x -= self.approach_dir[0] * self.pregrasp_distance
@@ -301,8 +363,11 @@ index 34e6495..0716bc3 100644
  
          lift_pose = self._copy_pose(grasp_pose)
          lift_pose.pose.position.z += self.lift_height
-@@ -187,32 +215,31 @@ class CenterposeBottle(PickPlaceNodeBase):
+@@ -185,34 +216,65 @@ class CenterposeBottle(PickPlaceNodeBase):
+         box_pose = PoseStamped()
+         box_pose.header.frame_id = self.target_frame
          self._set_pose_from_arrays(box_pose, slot['position'], slot['orientation'])
++        box_pose.pose.position.z += self._place_z_shift(grasp_pose, cfg)
  
          box_place_pose = self._copy_pose(box_pose)
 -        box_place_pose.pose.position.z -= self.box_place_z_offset
@@ -312,6 +377,37 @@ index 34e6495..0716bc3 100644
          home_pose.header.frame_id = self.target_frame
 -        self._set_pose_from_arrays(home_pose, self.home_position_xyz, self.grasp_orientation)
 +        self._set_pose_from_arrays(home_pose, cfg.home_position_xyz, cfg.grasp_orientation)
++        return {'pregrasp': pregrasp_pose, 'grasp': grasp_pose, 'lift': lift_pose,
++                'box': box_pose, 'box_place': box_place_pose, 'home': home_pose}
++
++    def _slot_for(self, arm, arm_index):
++        # Slots fill per arm: each arm's 1st bottle -> its slot 1, and so on.
++        slots = self.arm_cfg[arm].box_slots
++        return slots[min(arm_index, len(slots) - 1)]
++
++    def _motion_moves(self, item, arm_index):
++        arm = item['arm']
++        poses = self._build_poses(item['pose'], self._slot_for(arm, arm_index), arm)
++
++        def xyz(name):
++            p = poses[name].pose.position
++            return (p.x, p.y, p.z)
++        moves = [('move to pregrasp', xyz('pregrasp'), False),
++                 ('insert to bottle', xyz('grasp'), False),
++                 ('lift bottle', xyz('lift'), True),
++                 ('move above box', xyz('box'), True),
++                 ('lower into box', xyz('box_place'), True),
++                 ('raise back above box', xyz('box'), False)]
++        if self.return_to_initial:
++            moves.append(('return to initial pose', xyz('home'), False))
++        return moves, self.arm_cfg[arm].approach_dir
++
++    def _pick_and_place(self, grasp_pose, slot, arm, label='bottle'):
++        # Run the full pick (insert->close->lift) then place (hover->lower->release) sequence
++        # with `arm`.
++        poses = self._build_poses(grasp_pose, slot, arm)
++        pregrasp_pose, lift_pose = poses['pregrasp'], poses['lift']
++        box_pose, box_place_pose, home_pose = poses['box'], poses['box_place'], poses['home']
 +
 +        def move(pose, duration):
 +            return lambda: self._move_l(pose, duration=duration, arm=arm)
@@ -353,10 +449,27 @@ index 34e6495..0716bc3 100644
          for name, command in steps:
              if self.cancel_event.is_set():
 diff --git a/ffw_centerpose/ffw_centerpose/centerpose_box.py b/ffw_centerpose/ffw_centerpose/centerpose_box.py
-index bd921cb..461ec32 100644
+index bd921cb..9cd0c7f 100644
 --- a/ffw_centerpose/ffw_centerpose/centerpose_box.py
 +++ b/ffw_centerpose/ffw_centerpose/centerpose_box.py
-@@ -36,7 +36,7 @@ class CenterposeBox(PickPlaceNodeBase):
+@@ -19,7 +19,7 @@
+ import math
+ 
+ from ffw_centerpose.pick_place_base import load_camera_topics, PickPlaceNodeBase
+-from geometry_msgs.msg import PoseStamped
++from geometry_msgs.msg import PoseStamped, Quaternion
+ import numpy as np
+ import rclpy
+ from rclpy.executors import ExternalShutdownException
+@@ -27,6 +27,7 @@ from rclpy.executors import ExternalShutdownException
+ 
+ class CenterposeBox(PickPlaceNodeBase):
+     _OBJECT_LABEL_PLURAL = 'box(es)'
++    _YOPO_CLASSES = ('box',)
+ 
+     _LOCAL_Y_180_FLIP = np.array([0.0, 1.0, 0.0, 0.0])
+ 
+@@ -36,7 +37,7 @@ class CenterposeBox(PickPlaceNodeBase):
          camera = load_camera_topics()
  
          # --- Parameters ---
@@ -365,7 +478,7 @@ index bd921cb..461ec32 100644
          self.declare_parameter('camera_info_topic', '/camera_info')
          self.declare_parameter('depth_topic', camera['depth'])
          self.declare_parameter('depth_window', 5)
-@@ -76,7 +76,7 @@ class CenterposeBox(PickPlaceNodeBase):
+@@ -76,7 +77,7 @@ class CenterposeBox(PickPlaceNodeBase):
  
          # --- Fixed gripper/motion calibration ---
          self.gripper_open_position = 0.0
@@ -374,9 +487,15 @@ index bd921cb..461ec32 100644
          self.lift_height = 0.1
          self.place_release_gripper_position = 0.9
          self.place_hover_duration = 4.0
-@@ -88,55 +88,63 @@ class CenterposeBox(PickPlaceNodeBase):
+@@ -87,56 +88,70 @@ class CenterposeBox(PickPlaceNodeBase):
+ 
          # --- Measured calibration ---
          calib = self._load_calibration('centerpose_box_calibration.yaml')
++        calib = self._apply_pose_backend(calib)
++        # Local rotation applied to every detected box orientation before the yaw is read
++        # (identity for CenterPose; the yopo: section can set one if YOPO's box axes differ).
++        self.object_orientation_offset = self._normalized(
++            calib.get('object_orientation_offset_xyzw', [0.0, 0.0, 0.0, 1.0]))
  
 -        # Grasp position offset/slope
 +        # Shared (arm-independent) calibration
@@ -389,6 +508,7 @@ index bd921cb..461ec32 100644
          self.box_depth_center_offset = float(calib['box_depth_center_offset'])
          self._depth_center_offset = self.box_depth_center_offset
 +        self._init_position_source(calib)
++        self._init_motion_checks(calib)
  
 -        # Grasp orientation / yaw calibration
 -        self.tool_orientation_offset = self._normalized(calib['tool_orientation_offset_xyzw'])
@@ -473,7 +593,7 @@ index bd921cb..461ec32 100644
  
      # --- Detection -> pose conversion ---
      def _process_single_detection(
-@@ -159,47 +167,52 @@ class CenterposeBox(PickPlaceNodeBase):
+@@ -159,47 +174,56 @@ class CenterposeBox(PickPlaceNodeBase):
          if real_point_cam is None:
              return None
  
@@ -486,7 +606,8 @@ index bd921cb..461ec32 100644
 +        arm = self._select_arm(point[1])
 +        cfg = self.arm_cfg[arm]
 +
-+        transformed = self._grasp_orientation(cfg, detection.bbox.center.orientation)
++        transformed = self._grasp_orientation(
++            cfg, self._box_orientation(detection, transform_q))
          if transformed is None:
              return None
 -        point, orientation, object_yaw, roll = transformed
@@ -510,7 +631,8 @@ index bd921cb..461ec32 100644
          pose.pose.position.x = float(point[0] + x_offset)
          pose.pose.position.y = float(point[1] + y_offset)
 -        pose.pose.position.z = fixed_z + self.grasp_position_offset[2]
-+        pose.pose.position.z = fixed_z + cfg.grasp_position_offset[2]
++        grasp_z = self._grasp_z(point, fixed_z)
++        pose.pose.position.z = grasp_z + cfg.grasp_position_offset[2]
          pose.pose.orientation = self._quaternion_message(orientation)
  
          self.object_pose_pub.publish(pose)
@@ -527,18 +649,20 @@ index bd921cb..461ec32 100644
                  f'[{index}] pixel=({u:.0f}, {v:.0f})/{camera_info.width}, '
                  f'real camera xyz=({real_point_cam[0]:.3f}, {real_point_cam[1]:.3f}, '
 -                f'{real_point_cam[2]:.3f}), fixed z={fixed_z:.3f}, target=('
-+                f'{real_point_cam[2]:.3f}), fixed z={fixed_z:.3f}, {arm} arm target=('
++                f'{real_point_cam[2]:.3f}), grasp z={grasp_z:.3f} ({self.grasp_z_source}), '
++                f'{arm} arm target=('
                  f'{pose.pose.position.x:.3f}, {pose.pose.position.y:.3f}, '
                  f'{pose.pose.position.z:.3f}), '
                  f'box_yaw={box_yaw_deg:.1f} deg (0=robot front) -> '
                  f'roll={math.degrees(roll):.1f} deg'
              )
 -        return {'pose': pose, 'pixel_u': u, 'box_yaw_deg': box_yaw_deg}
-+        return {'pose': pose, 'pixel_u': u, 'box_yaw_deg': box_yaw_deg, 'arm': arm}
++        return {'pose': pose, 'pixel_u': u, 'box_yaw_deg': box_yaw_deg, 'arm': arm,
++                'object': self._object_geometry(detection, camera_transform, point)}
  
      def _execute_queue(self, queue):
          # Pick and place every captured box in order.
-@@ -208,8 +221,8 @@ class CenterposeBox(PickPlaceNodeBase):
+@@ -208,8 +232,8 @@ class CenterposeBox(PickPlaceNodeBase):
                  for index, item in enumerate(queue):
                      if self.cancel_event.is_set():
                          return
@@ -549,20 +673,20 @@ index bd921cb..461ec32 100644
                          if self.cancel_event.is_set():
                              return
                          self.get_logger().error(f'{label} failed; continuing with next box')
-@@ -219,9 +232,10 @@ class CenterposeBox(PickPlaceNodeBase):
+@@ -219,9 +243,9 @@ class CenterposeBox(PickPlaceNodeBase):
                  self.execution_step = 'idle'
  
      # --- Pick/place motion ---
 -    def _pick_and_place(self, grasp_pose, label='box'):
-+    def _pick_and_place(self, grasp_pose, arm, label='box'):
-         # Run the full pick (insert->close->lift) then place (hover->release->retreat->push)
+-        # Run the full pick (insert->close->lift) then place (hover->release->retreat->push)
 -        # sequence.
-+        # sequence with `arm`.
++    def _build_poses(self, grasp_pose, arm):
++        # Every target pose of one pick and place, shared by execution and the path check.
 +        cfg = self.arm_cfg[arm]
          grasp_q = np.array([
              grasp_pose.pose.orientation.x,
              grasp_pose.pose.orientation.y,
-@@ -231,9 +245,9 @@ class CenterposeBox(PickPlaceNodeBase):
+@@ -231,9 +255,9 @@ class CenterposeBox(PickPlaceNodeBase):
          approach_dir = self._rotate_vector(np.array([0.0, 0.0, -1.0]), grasp_q)
  
          insert_pose = self._copy_pose(grasp_pose)
@@ -575,7 +699,7 @@ index bd921cb..461ec32 100644
  
          pregrasp_pose = self._copy_pose(insert_pose)
          pregrasp_pose.pose.position.x -= approach_dir[0] * self.pregrasp_distance
-@@ -246,58 +260,54 @@ class CenterposeBox(PickPlaceNodeBase):
+@@ -246,58 +270,89 @@ class CenterposeBox(PickPlaceNodeBase):
          place_hover_pose = PoseStamped()
          place_hover_pose.header.frame_id = self.target_frame
          self._set_pose_from_arrays(
@@ -606,10 +730,45 @@ index bd921cb..461ec32 100644
 +            place_push_pose, cfg.place_push_position_xyz, cfg.place_push_orientation_xyzw
          )
  
++        place_shift = self._place_z_shift(grasp_pose, cfg)
++        for pose in (place_hover_pose, place_pose, place_retreat_pose, place_push_pose):
++            pose.pose.position.z += place_shift
++
          home_pose = PoseStamped()
          home_pose.header.frame_id = self.target_frame
 -        self._set_pose_from_arrays(home_pose, self.home_position_xyz, self.home_orientation_xyzw)
 +        self._set_pose_from_arrays(home_pose, cfg.home_position_xyz, cfg.home_orientation_xyzw)
++        return {'pregrasp': pregrasp_pose, 'insert': insert_pose, 'lift': lift_pose,
++                'place_hover': place_hover_pose, 'place': place_pose,
++                'place_retreat': place_retreat_pose, 'place_push': place_push_pose,
++                'home': home_pose, 'approach_dir': approach_dir}
++
++    def _motion_moves(self, item, arm_index):
++        poses = self._build_poses(item['pose'], item['arm'])
++
++        def xyz(name):
++            p = poses[name].pose.position
++            return (p.x, p.y, p.z)
++        moves = [('move to pregrasp', xyz('pregrasp'), False),
++                 ('insert to box', xyz('insert'), False),
++                 ('lift box', xyz('lift'), True),
++                 ('move to place hover', xyz('place_hover'), True),
++                 ('move to place', xyz('place'), True),
++                 ('move to place retreat', xyz('place_retreat'), False),
++                 ('push box into place', xyz('place_push'), False)]
++        if self.return_to_initial:
++            moves.append(('return to initial pose', xyz('home'), False))
++        return moves, poses['approach_dir']
++
++    def _pick_and_place(self, grasp_pose, arm, label='box'):
++        # Run the full pick (insert->close->lift) then place (hover->release->retreat->push)
++        # sequence with `arm`.
++        poses = self._build_poses(grasp_pose, arm)
++        pregrasp_pose, insert_pose, lift_pose = (
++            poses['pregrasp'], poses['insert'], poses['lift'])
++        place_hover_pose, place_pose = poses['place_hover'], poses['place']
++        place_retreat_pose, place_push_pose = poses['place_retreat'], poses['place_push']
++        home_pose = poses['home']
 +
 +        def move(pose, duration):
 +            return lambda: self._move_l(pose, duration=duration, arm=arm)
@@ -659,7 +818,7 @@ index bd921cb..461ec32 100644
  
          for name, command in steps:
              if self.cancel_event.is_set():
-@@ -310,10 +320,9 @@ class CenterposeBox(PickPlaceNodeBase):
+@@ -310,10 +365,9 @@ class CenterposeBox(PickPlaceNodeBase):
          self.get_logger().info(f'{label} finished; holding pose')
          return True
  
@@ -672,7 +831,7 @@ index bd921cb..461ec32 100644
          object_q = np.array(
              [orientation.x, orientation.y, orientation.z, orientation.w], dtype=np.float64
          )
-@@ -323,31 +332,29 @@ class CenterposeBox(PickPlaceNodeBase):
+@@ -323,31 +377,91 @@ class CenterposeBox(PickPlaceNodeBase):
              return None
          object_q /= object_norm
  
@@ -701,8 +860,70 @@ index bd921cb..461ec32 100644
 +        base_q = self._quaternion_from_euler(roll, cfg.grasp_fixed_pitch, cfg.grasp_fixed_yaw)
 +        target_q = self._quaternion_multiply(base_q, cfg.tool_orientation_offset)
 +        return target_q, object_yaw, roll
++
++    def _box_orientation(self, detection, camera_to_base_q):
++        # Box orientation used for the yaw, in the convention the yaw calibration was taught
++        # with (CenterPose cereal_box: local Y up, local X = long horizontal edge).
++        o = detection.bbox.center.orientation
++        q = self._normalized([o.x, o.y, o.z, o.w])
++        if self.pose_backend == 'yopo':
++            q = self._upright_long_x(q, detection.bbox.size, camera_to_base_q)
++        q = self._quaternion_multiply(q, self.object_orientation_offset)
++        out = Quaternion()
++        out.x, out.y, out.z, out.w = (float(v) for v in q)
++        return out
++
++    def _upright_long_x(self, q, size, camera_to_base_q):
++        # YOPO boxes have no fixed axis order (RGB boxes often come with local X vertical;
++        # the table-refined ones are Y up but X follows the visible face). Re-label the axes:
++        # Y = the axis closest to base_link up (pointing up), X = the longer of the other two,
++        # Z = X x Y. Same physical box, camera-frame quaternion.
++        axes = self._quaternion_to_matrix(q)                  # columns: local axes, camera
++        up_cam = self._rotate_vector(
++            np.array([0.0, 0.0, 1.0]), self._quaternion_conjugate(camera_to_base_q))
++        dots = axes.T @ up_cam
++        up = int(np.argmax(np.abs(dots)))
++        rest = [k for k in range(3) if k != up]
++        lengths = [size.x, size.y, size.z]
++        long_axis = max(rest, key=lambda k: lengths[k])
++        y_axis = axes[:, up] * (1.0 if dots[up] >= 0.0 else -1.0)
++        x_axis = axes[:, long_axis]
++        z_axis = np.cross(x_axis, y_axis)
++        return self._matrix_to_quaternion(np.column_stack([x_axis, y_axis, z_axis]))
  
 -    def _signed_box_yaw(self, object_q):
++    @staticmethod
++    def _quaternion_to_matrix(q):
++        x, y, z, w = q
++        return np.array([
++            [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
++            [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
++            [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
++        ])
++
++    @staticmethod
++    def _matrix_to_quaternion(m):
++        # Shepperd's method; returns a unit [x, y, z, w].
++        trace = m[0, 0] + m[1, 1] + m[2, 2]
++        if trace > 0.0:
++            s = 2.0 * math.sqrt(trace + 1.0)
++            q = [(m[2, 1] - m[1, 2]) / s, (m[0, 2] - m[2, 0]) / s,
++                 (m[1, 0] - m[0, 1]) / s, 0.25 * s]
++        elif m[0, 0] > m[1, 1] and m[0, 0] > m[2, 2]:
++            s = 2.0 * math.sqrt(1.0 + m[0, 0] - m[1, 1] - m[2, 2])
++            q = [0.25 * s, (m[0, 1] + m[1, 0]) / s, (m[0, 2] + m[2, 0]) / s,
++                 (m[2, 1] - m[1, 2]) / s]
++        elif m[1, 1] > m[2, 2]:
++            s = 2.0 * math.sqrt(1.0 + m[1, 1] - m[0, 0] - m[2, 2])
++            q = [(m[0, 1] + m[1, 0]) / s, 0.25 * s, (m[1, 2] + m[2, 1]) / s,
++                 (m[0, 2] - m[2, 0]) / s]
++        else:
++            s = 2.0 * math.sqrt(1.0 + m[2, 2] - m[0, 0] - m[1, 1])
++            q = [(m[0, 2] + m[2, 0]) / s, (m[1, 2] + m[2, 1]) / s, 0.25 * s,
++                 (m[1, 0] - m[0, 1]) / s]
++        q = np.array(q, dtype=np.float64)
++        return q / np.linalg.norm(q)
++
 +    def _signed_box_yaw(self, cfg, object_q):
          # Signed angle of the box's orientation relative to the calibrated reference.
          relative_q = self._quaternion_multiply(
@@ -1126,10 +1347,15 @@ index 0444642..3591604 100644
  
  
 diff --git a/ffw_centerpose/ffw_centerpose/pick_place_base.py b/ffw_centerpose/ffw_centerpose/pick_place_base.py
-index 57bea6c..8e5de60 100644
+index 57bea6c..aefc51f 100644
 --- a/ffw_centerpose/ffw_centerpose/pick_place_base.py
 +++ b/ffw_centerpose/ffw_centerpose/pick_place_base.py
-@@ -20,6 +20,7 @@ import math
+@@ -16,10 +16,12 @@
+ #
+ # Author: Seongjin Jeong
+ 
++import collections
+ import math
  import os
  import threading
  import time
@@ -1137,7 +1363,7 @@ index 57bea6c..8e5de60 100644
  
  from ament_index_python.packages import get_package_share_directory
  from cv_bridge import CvBridge, CvBridgeError
-@@ -53,19 +54,32 @@ class PickPlaceNodeBase(Node):
+@@ -53,19 +55,46 @@ class PickPlaceNodeBase(Node):
      # Sampled depth correction; overridden by subclasses that measure one.
      _depth_center_offset = 0.0
  
@@ -1150,6 +1376,20 @@ index 57bea6c..8e5de60 100644
 +    _POSITION_SOURCES = ('cuboid_center', 'surface_depth')
 +    _RAW_DETECTIONS_TOPIC = '/centerpose/detections'
 +    _SCALED_DETECTIONS_TOPIC = '/centerpose/detections_depth'
++
++    # Pose estimator feeding this node (node parameter `pose_backend`):
++    #   centerpose: one single-class model per object (every detection is this node's object).
++    #   yopo: ffw_yopo, all classes in one pass (class in results[0].hypothesis.class_id); the
++    #         node keeps only _YOPO_CLASSES. /yopo/detections_depth: poses refined on a visible
++    #         table plane (empty when that check fails, e.g. objects inside a tote);
++    #         /yopo/detections: every RGB detection, whose 3D scale is unreliable (like raw
++    #         CenterPose), so it is used only with sources that measure position in depth.
++    #         The calibration YAML `yopo:` section overrides any key.
++    _POSE_BACKENDS = ('centerpose', 'yopo')
++    _YOPO_DETECTIONS_TOPIC = '/yopo/detections_depth'
++    _YOPO_RAW_DETECTIONS_TOPIC = '/yopo/detections'
++    _YOPO_CLASSES = ()   # overridden by subclasses, e.g. ('bottle',)
++    pose_backend = 'centerpose'
 +
      # Fixed robot wiring, identical across every object node.
 -    eef_link = 'end_effector_l_link'
@@ -1182,7 +1422,7 @@ index 57bea6c..8e5de60 100644
      settle_time = 0.5
      lift_duration = 2.0
      gripper_duration = 1.0
-@@ -94,10 +108,15 @@ class PickPlaceNodeBase(Node):
+@@ -94,10 +123,15 @@ class PickPlaceNodeBase(Node):
          self.current_joint_positions = {}
          self.execution_step = 'idle'
  
@@ -1202,7 +1442,7 @@ index 57bea6c..8e5de60 100644
          self.object_pose_pub = self.create_publisher(PoseStamped, '~/object_pose', 10)
          self.grasp_pose_pub = self.create_publisher(PoseStamped, '~/grasp_pose', 10)
  
-@@ -126,6 +145,69 @@ class PickPlaceNodeBase(Node):
+@@ -126,6 +160,69 @@ class PickPlaceNodeBase(Node):
          self.create_service(Trigger, '~/execute', self._execute_callback)
          self.create_service(Trigger, '~/cancel', self._cancel_callback)
  
@@ -1272,7 +1512,53 @@ index 57bea6c..8e5de60 100644
      # --- Subscription callbacks ---
      def _camera_info_callback(self, msg):
          # Keep only the latest CameraInfo.
-@@ -177,7 +259,7 @@ class PickPlaceNodeBase(Node):
+@@ -145,11 +242,33 @@ class PickPlaceNodeBase(Node):
+             self.latest_depth_image = image
+             self.latest_depth_msg = msg
+ 
++    # YOPO: capture uses the fullest of the messages received in this window (s), so a frame
++    # in which YOPO dropped an object for a moment (~3% of frames) does not lose it.
++    _YOPO_CAPTURE_WINDOW = 0.7
++
+     def _detections_callback(self, msg):
+         # Store the latest CenterPose detections and their receive time.
++        now = self.get_clock().now()
+         with self.data_lock:
+             self.latest_detection_msg = msg
+-            self.latest_detection_time = self.get_clock().now()
++            self.latest_detection_time = now
++            if self.pose_backend == 'yopo':
++                if getattr(self, '_recent_detections', None) is None:
++                    self._recent_detections = collections.deque(maxlen=60)
++                self._recent_detections.append((now, msg))
++
++    def _fullest_recent_detections(self):
++        # (msg, receive time) with the most detections this node uses within the window;
++        # the newest of equals. None if nothing recent.
++        now = self.get_clock().now()
++        best = None
++        for stamp, msg in getattr(self, '_recent_detections', None) or ():
++            if (now - stamp).nanoseconds * 1e-9 > self._YOPO_CAPTURE_WINDOW:
++                continue
++            count = sum(1 for d in msg.detections if self._accept_detection(d))
++            if best is None or count >= best[0]:
++                best = (count, msg, stamp)
++        return None if best is None else (best[1], best[2])
+ 
+     def _joint_state_callback(self, msg):
+         # Keep a name -> position map updated from /joint_states.
+@@ -167,7 +286,9 @@ class PickPlaceNodeBase(Node):
+             return response
+ 
+         self.captured_queue = results
+-        lines = [self._format_capture_line(item) for item in results]
++        lines = [self._format_capture_line(item)
++                 + (f' BLOCKED ({item["blocked"]})' if item.get('blocked') else '')
++                 for item in results]
+         response.success = True
+         response.message = (
+             f'captured {len(results)} {self._OBJECT_LABEL_PLURAL}: ' + '; '.join(lines)
+@@ -177,7 +298,7 @@ class PickPlaceNodeBase(Node):
      def _format_capture_line(self, item):
          # One summary line per captured item; overridable by subclasses.
          p = item['pose'].pose.position
@@ -1281,10 +1567,287 @@ index 57bea6c..8e5de60 100644
  
      def _execute_callback(self, _request, response):
          # ~/execute: start picking/placing the captured queue in the background.
-@@ -315,6 +397,55 @@ class PickPlaceNodeBase(Node):
+@@ -207,6 +328,16 @@ class PickPlaceNodeBase(Node):
+             )
+             return response
+ 
++        blocked = [item for item in self.captured_queue if item.get('blocked')]
++        if blocked:
++            response.success = False
++            response.message = (
++                'refusing to move: the depth image shows something in the hand path of '
++                f'{len(blocked)} captured object(s): '
++                + '; '.join(item['blocked'] for item in blocked)
++                + '. Move the object/obstacle (e.g. out of a tote) or use ffw_bin_pick.')
++            return response
++
+         self.cancel_event.clear()
+         queue = self.captured_queue
+         self.captured_queue = []
+@@ -232,6 +363,10 @@ class PickPlaceNodeBase(Node):
+         with self.data_lock:
+             detections = self.latest_detection_msg
+             detection_time = self.latest_detection_time
++            if self.pose_backend == 'yopo':
++                fullest = self._fullest_recent_detections()
++                if fullest is not None:
++                    detections, detection_time = fullest
+             camera_info = self.latest_camera_info
+             depth_image = self.latest_depth_image
+             depth_msg = self.latest_depth_msg
+@@ -264,6 +399,8 @@ class PickPlaceNodeBase(Node):
+ 
+         results = []
+         for index, detection in enumerate(detections.detections):
++            if not self._accept_detection(detection):
++                continue
+             result = self._process_single_detection(
+                 detection, camera_info, depth_image, depth_msg,
+                 camera_transform, fixed_z, log, index
+@@ -272,6 +409,9 @@ class PickPlaceNodeBase(Node):
+                 results.append(result)
+         # Sort left-to-right on screen.
+         results.sort(key=lambda item: item['pixel_u'])
++        if self.path_check and results:
++            self._check_paths(results, camera_info, depth_image, depth_msg, camera_transform,
++                              log)
+         return results
+ 
+     def _project_to_pixel(self, camera_info, position, log):
+@@ -315,6 +455,303 @@ class PickPlaceNodeBase(Node):
              [(u - cx) * depth / fx, (v - cy) * depth / fy, depth], dtype=np.float64
          )
  
++    def _apply_pose_backend(self, calib):
++        # Declare `pose_backend` and return the calibration to use: with yopo, the YAML
++        # `yopo:` section is merged over the other keys (nested dicts such as right_arm:
++        # are merged key by key). Call right after _load_calibration().
++        self.declare_parameter('pose_backend', 'centerpose')
++        self.pose_backend = str(self.get_parameter('pose_backend').value).lower()
++        if self.pose_backend not in self._POSE_BACKENDS:
++            raise ValueError(
++                f'pose_backend must be one of {self._POSE_BACKENDS}, got {self.pose_backend!r}')
++        overrides = calib.get('yopo') or {}
++        base = {key: value for key, value in calib.items() if key != 'yopo'}
++        if self.pose_backend != 'yopo':
++            return base
++        if not overrides:
++            self.get_logger().warn(
++                'pose_backend=yopo but the calibration YAML has no yopo: section; '
++                'using the CenterPose-tuned values')
++        return self._merge_calibration(base, overrides)
++
++    @classmethod
++    def _merge_calibration(cls, base, overrides):
++        merged = dict(base)
++        for key, value in overrides.items():
++            if isinstance(value, dict) and isinstance(merged.get(key), dict):
++                merged[key] = cls._merge_calibration(merged[key], value)
++            else:
++                merged[key] = value
++        return merged
++
++    @staticmethod
++    def _detection_class(detection):
++        # Class name of a detection (YOPO: box | bottle | can), or None.
++        if detection.results:
++            return detection.results[0].hypothesis.class_id or None
++        return None
++
++    def _accept_detection(self, detection):
++        # CenterPose runs one model per object, so every detection is ours. YOPO reports
++        # every class in one array, so keep only this node's classes.
++        if self.pose_backend != 'yopo':
++            return True
++        return self._detection_class(detection) in self._YOPO_CLASSES
++
++    # --- Grasp height and hand-path check (calibration YAML) ---
++    #   grasp_z_source: fixed    = fixed_grasp_z (taught on one table; original behavior)
++    #                   measured = the measured object center height (+ offset z), so the
++    #                              grasp follows the object to any table / tote height.
++    #   path_check: true -> on capture, sweep a rough hand box (plus the held object) along
++    #       every straight MoveL segment of the sequence and count depth points of the current
++    #       frame inside it (the target object itself excluded). An object whose path is
++    #       blocked (tote wall, table under a place pose, other objects) is marked BLOCKED and
++    #       ~/execute refuses. Only what the camera sees is checked; the hand box is approximate.
++    #   place_z_follows_grasp: true -> raise/lower every place pose by (grasp z - fixed_grasp_z).
++    #       The place poses were taught on the same table as fixed_grasp_z (place z = grasp z
++    #       + ~2 cm), so they move with the table height the object is measured at.
++    path_check = False
++    grasp_z_source = 'fixed'
++    place_z_follows_grasp = False
++
++    def _init_motion_checks(self, calib):
++        self.grasp_z_source = str(calib.get('grasp_z_source', 'fixed'))
++        if self.grasp_z_source not in ('fixed', 'measured'):
++            raise ValueError(
++                f'grasp_z_source must be fixed or measured, got {self.grasp_z_source!r}')
++        self.path_check = bool(calib.get('path_check', False))
++        self.place_z_follows_grasp = bool(calib.get('place_z_follows_grasp', False))
++        hand = calib.get('path_check_hand') or {}
++        # Hand box around the eef point (m): behind/ahead along the approach, half width,
++        # below/above. RH-P12-RN gripper + wrist, rounded up.
++        self.hand_box = {
++            'back': float(hand.get('back', 0.13)), 'front': float(hand.get('front', 0.03)),
++            'half_width': float(hand.get('half_width', 0.065)),
++            'below': float(hand.get('below', 0.05)), 'above': float(hand.get('above', 0.07)),
++        }
++        self.path_check_max_points = int(calib.get('path_check_max_points', 25))
++        self.get_logger().info(
++            f'  grasp z: {self.grasp_z_source}, place z follows grasp: '
++            f'{self.place_z_follows_grasp}, path check: {self.path_check}')
++
++    def _grasp_z(self, point_base, fixed_z):
++        # Grasp height in target_frame before the calibration offset.
++        if self.grasp_z_source == 'measured':
++            return float(point_base[2])
++        return fixed_z
++
++    def _place_z_shift(self, grasp_pose, cfg):
++        # Height change of the place poses for this grasp (0 unless place_z_follows_grasp).
++        if not self.place_z_follows_grasp or self.fixed_grasp_z < 0.0:
++            return 0.0
++        return (grasp_pose.pose.position.z - cfg.grasp_position_offset[2]
++                - self.fixed_grasp_z)
++
++    def _object_geometry(self, detection, camera_transform, center_base):
++        # Target object in target_frame for the path check: oriented box (center, axes, size)
++        # and its height. Cuboid sizes are metric only for cuboid_center; otherwise a generous
++        # upright box around the grasp point is assumed.
++        if self.position_source == 'cuboid_center':
++            transform_q, _ = camera_transform
++            o = detection.bbox.center.orientation
++            q = self._quaternion_multiply(
++                transform_q, self._normalized([o.x, o.y, o.z, o.w]))
++            axes = np.column_stack([self._rotate_vector(e, q) for e in np.eye(3)])
++            size = np.array([detection.bbox.size.x, detection.bbox.size.y,
++                             detection.bbox.size.z], dtype=np.float64)
++            up = int(np.argmax(np.abs(axes[2, :])))
++            height = float(size[up])
++            half_width = float(max(size[k] for k in range(3) if k != up)) / 2.0
++        else:
++            axes = np.eye(3)
++            size = np.array([0.14, 0.14, 0.32])
++            height, half_width = 0.30, 0.07
++        center = np.asarray(center_base, dtype=np.float64)
++        return {'center': center, 'axes': axes, 'size': size, 'height': height,
++                'half_width': half_width, 'bottom_z': float(center[2] - height / 2.0)}
++
++    def _motion_moves(self, item, arm_index):
++        # Subclasses: [(step name, xyz, carrying the object), ...] in execution order,
++        # and the horizontal approach direction used to orient the hand box.
++        return [], None
++
++    def _eef_position(self, arm):
++        try:
++            transform = self.tf_buffer.lookup_transform(
++                self.target_frame, self._ARM_WIRING[arm]['eef_link'], rclpy.time.Time())
++        except TransformException:
++            return None
++        t = transform.transform.translation
++        return np.array([t.x, t.y, t.z], dtype=np.float64)
++
++    def _depth_cloud_base(self, camera_info, depth_image, depth_msg, camera_transform,
++                          stride=2):
++        depth = np.asarray(depth_image, dtype=np.float64)[::stride, ::stride]
++        if depth_msg.encoding == '16UC1':
++            depth = depth * 0.001
++        fx, fy = camera_info.k[0], camera_info.k[4]
++        cx, cy = camera_info.k[2], camera_info.k[5]
++        scale = depth_image.shape[1] / float(camera_info.width)   # depth at another size
++        v, u = np.mgrid[0:depth_image.shape[0]:stride, 0:depth_image.shape[1]:stride]
++        u = u / scale
++        v = v / scale
++        valid = np.isfinite(depth) & (depth > 0.15) & (depth < 2.5)
++        z = depth[valid]
++        cam = np.column_stack(((u[valid] - cx) * z / fx, (v[valid] - cy) * z / fy, z))
++        transform_q, t = camera_transform
++        rot = np.column_stack([self._rotate_vector(e, transform_q) for e in np.eye(3)])
++        return cam @ rot.T + np.asarray(t, dtype=np.float64)
++
++    @staticmethod
++    def _inside_object(points, obj, margin=0.015):
++        local = (points - obj['center']) @ obj['axes']
++        return np.all(np.abs(local) <= obj['size'] / 2.0 + margin, axis=1)
++
++    def _segment_hits(self, cloud, start, end, approach, carry_below, obj_half_width):
++        # Depth points inside the hand box (and the held object) swept from start to end.
++        up = np.array([0.0, 0.0, 1.0])
++        a = np.array([approach[0], approach[1], 0.0])
++        a = a / max(np.linalg.norm(a), 1e-9)
++        lat = np.cross(up, a)
++        hb = self.hand_box
++        reach = max(hb['back'], hb['front'], hb['half_width'], hb['above'],
++                    hb['below'] + carry_below, obj_half_width) + 0.02
++        lo = np.minimum(start, end) - reach
++        hi = np.maximum(start, end) + reach
++        pts = cloud[np.all((cloud >= lo) & (cloud <= hi), axis=1)]
++        if len(pts) == 0:
++            return pts
++        n = max(2, int(np.linalg.norm(end - start) / 0.01) + 1)
++        hit = np.zeros(len(pts), dtype=bool)
++        for t in np.linspace(0.0, 1.0, n):
++            rel = pts - (start + (end - start) * t)
++            pa, pl, pu = rel @ a, rel @ lat, rel[:, 2]
++            inside = ((pa > -hb['back']) & (pa < hb['front']) & (np.abs(pl) < hb['half_width'])
++                      & (pu > -hb['below']) & (pu < hb['above']))
++            if carry_below > 0.0:
++                inside |= ((np.abs(pa) < obj_half_width) & (np.abs(pl) < obj_half_width)
++                           & (pu > -carry_below) & (pu <= 0.0))
++            hit |= inside
++        return pts[hit]
++
++    def _check_paths(self, results, camera_info, depth_image, depth_msg, camera_transform,
++                     log):
++        # Mark items whose straight-line hand path hits something in the current depth frame.
++        cloud = self._depth_cloud_base(camera_info, depth_image, depth_msg, camera_transform)
++        position = {arm: self._eef_position(arm) for arm in self.arms}
++        per_arm = {arm: 0 for arm in self.arms}
++        for item in results:
++            arm = item['arm']
++            obj = item.get('object')
++            moves, approach = self._motion_moves(item, per_arm[arm])
++            per_arm[arm] += 1
++            if not moves or obj is None:
++                continue
++            free = cloud[~self._inside_object(cloud, obj)]
++            start = position[arm]
++            grasp_z = item['pose'].pose.position.z
++            # Held object below the eef; its bottom starts on (and is put down on) a surface,
++            # so the last centimetre is not counted.
++            carry_below = max(0.0, grasp_z - obj['bottom_z'] - 0.01)
++            for k, (name, xyz, carrying) in enumerate(moves):
++                end = np.asarray(xyz, dtype=np.float64)
++                if start is not None:
++                    pts = free
++                    if k == 0:
++                        # The hand itself may be in view at the start pose.
++                        pts = free[np.linalg.norm(free - start, axis=1) > 0.15]
++                    hits = self._segment_hits(pts, start, end, approach,
++                                              carry_below if carrying else 0.0,
++                                              obj['half_width'] + 0.01)
++                    if log:
++                        where = ''
++                        if len(hits):
++                            lo, hi = hits.min(axis=0), hits.max(axis=0)
++                            where = (f' in x {lo[0]:.2f}..{hi[0]:.2f} y {lo[1]:.2f}..{hi[1]:.2f}'
++                                     f' z {lo[2]:.2f}..{hi[2]:.2f}')
++                        self.get_logger().info(
++                            f'  path {arm} [{item["pixel_u"]:.0f}px] {name} -> '
++                            f'({end[0]:.3f}, {end[1]:.3f}, {end[2]:.3f}): '
++                            f'{len(hits)} depth points{where}')
++                    if len(hits) > self.path_check_max_points and not item.get('blocked'):
++                        top = hits[np.argmax(hits[:, 2])]
++                        item['blocked'] = (
++                            f'{name}: {len(hits)} depth points in the hand path, highest '
++                            f'at ({top[0]:.2f}, {top[1]:.2f}, {top[2]:.2f})')
++                start = end
++            position[arm] = start
++        if log:
++            for item in results:
++                if item.get('blocked'):
++                    self.get_logger().warn(f'BLOCKED {item["arm"]} arm: {item["blocked"]}')
++
 +    def _init_position_source(self, calib):
 +        # Read position_source from the calibration YAML and resolve detections_topic
 +        # (empty parameter = pick the topic that matches the source). Call before
@@ -1295,6 +1858,24 @@ index 57bea6c..8e5de60 100644
 +                f'position_source must be one of {self._POSITION_SOURCES}, '
 +                f'got {self.position_source!r}'
 +            )
++        if self.pose_backend == 'yopo':
++            # yopo_detections (YAML): refined = /yopo/detections_depth (depth-checked, metric,
++            # upright axes; only objects YOPO could verify), raw = /yopo/detections (every RGB
++            # detection, 3D scale and tilt unreliable). Default: refined for cuboid_center
++            # (needs a metric center), raw for the depth-measured sources.
++            source = str(calib.get(
++                'yopo_detections',
++                'refined' if self.position_source == 'cuboid_center' else 'raw'))
++            if source not in ('refined', 'raw'):
++                raise ValueError(f'yopo_detections must be refined or raw, got {source!r}')
++            if not self.detections_topic:
++                self.detections_topic = (
++                    self._YOPO_DETECTIONS_TOPIC if source == 'refined'
++                    else self._YOPO_RAW_DETECTIONS_TOPIC)
++            self.get_logger().info(
++                f'  pose backend: yopo (classes {list(self._YOPO_CLASSES)}), '
++                f'position source: {self.position_source}')
++            return
 +        if not self.detections_topic:
 +            self.detections_topic = (
 +                self._SCALED_DETECTIONS_TOPIC if self.position_source == 'cuboid_center'
@@ -1337,7 +1918,7 @@ index 57bea6c..8e5de60 100644
      def _sample_depth(self, depth_image, depth_msg, u, v):
          # Median depth in a small window around pixel (u, v).
          height, width = depth_image.shape[:2]
-@@ -385,27 +516,30 @@ class PickPlaceNodeBase(Node):
+@@ -385,27 +822,30 @@ class PickPlaceNodeBase(Node):
          return float(transform.transform.translation.z)
  
      # --- Motion execution ---
@@ -1377,7 +1958,7 @@ index 57bea6c..8e5de60 100644
              if all(value is not None for value in current):
                  positions = [float(value) for value in current]
              else:
-@@ -414,26 +548,23 @@ class PickPlaceNodeBase(Node):
+@@ -414,26 +854,23 @@ class PickPlaceNodeBase(Node):
          if positions is None:
              missing = []
              with self.joint_lock:
@@ -1411,25 +1992,33 @@ index 57bea6c..8e5de60 100644
              self.command_rate_hz,
              self.gripper_duration + self.gripper_settle_time,
 diff --git a/ffw_centerpose/launch/centerpose_bottle.launch.py b/ffw_centerpose/launch/centerpose_bottle.launch.py
-index e8143bd..3377356 100644
+index e8143bd..aa82fc5 100644
 --- a/ffw_centerpose/launch/centerpose_bottle.launch.py
 +++ b/ffw_centerpose/launch/centerpose_bottle.launch.py
-@@ -30,7 +30,13 @@ def generate_launch_description():
+@@ -30,7 +30,21 @@ def generate_launch_description():
  
      arguments = [
          # --- Detection / vision input -----------------------------------------
 -        DeclareLaunchArgument('detections_topic', default_value='/centerpose/detections'),
 +        DeclareLaunchArgument(
++            'pose_backend',
++            default_value='centerpose',
++            description='centerpose | yopo. yopo: read /yopo/detections_depth (ffw_yopo, '
++                        'all classes) and keep only this node\'s class; the calibration '
++                        'YAML yopo: section overrides the CenterPose-tuned values.',
++        ),
++        DeclareLaunchArgument(
 +            'detections_topic',
 +            default_value='',
 +            description='Empty = auto: /centerpose/detections_depth for position_source '
 +                        'cuboid_center, /centerpose/detections for surface_depth '
-+                        '(position_source is set in the calibration YAML).',
++                        '(position_source is set in the calibration YAML); '
++                        '/yopo/detections_depth with pose_backend:=yopo.',
 +        ),
          DeclareLaunchArgument(
              'camera_info_topic', default_value=camera['camera_info']
          ),
-@@ -63,6 +69,19 @@ def generate_launch_description():
+@@ -63,6 +77,19 @@ def generate_launch_description():
          DeclareLaunchArgument('execute_motion', default_value='false'),
          DeclareLaunchArgument('movel_topic', default_value='/l_goal_move'),
  
@@ -1449,7 +2038,15 @@ index e8143bd..3377356 100644
          # --- Approach --------------------------------------------------------------
          DeclareLaunchArgument(
              'pregrasp_distance',
-@@ -100,6 +119,10 @@ def generate_launch_description():
+@@ -88,6 +115,7 @@ def generate_launch_description():
+         output='screen',
+         parameters=[
+             {
++                'pose_backend': LaunchConfiguration('pose_backend'),
+                 'detections_topic': LaunchConfiguration('detections_topic'),
+                 'camera_info_topic': LaunchConfiguration('camera_info_topic'),
+                 'depth_topic': LaunchConfiguration('depth_topic'),
+@@ -100,6 +128,10 @@ def generate_launch_description():
  
                  'execute_motion': LaunchConfiguration('execute_motion'),
                  'movel_topic': LaunchConfiguration('movel_topic'),
@@ -1461,25 +2058,33 @@ index e8143bd..3377356 100644
                  'pregrasp_distance': LaunchConfiguration('pregrasp_distance'),
  
 diff --git a/ffw_centerpose/launch/centerpose_box.launch.py b/ffw_centerpose/launch/centerpose_box.launch.py
-index 6cb0840..bdb9e2c 100644
+index 6cb0840..14d45ea 100644
 --- a/ffw_centerpose/launch/centerpose_box.launch.py
 +++ b/ffw_centerpose/launch/centerpose_box.launch.py
-@@ -30,7 +30,13 @@ def generate_launch_description():
+@@ -30,7 +30,21 @@ def generate_launch_description():
  
      arguments = [
          # --- Detection / vision input -----------------------------------------
 -        DeclareLaunchArgument('detections_topic', default_value='/centerpose/detections'),
 +        DeclareLaunchArgument(
++            'pose_backend',
++            default_value='centerpose',
++            description='centerpose | yopo. yopo: read /yopo/detections_depth (ffw_yopo, '
++                        'all classes) and keep only this node\'s class; the calibration '
++                        'YAML yopo: section overrides the CenterPose-tuned values.',
++        ),
++        DeclareLaunchArgument(
 +            'detections_topic',
 +            default_value='',
 +            description='Empty = auto: /centerpose/detections_depth for position_source '
 +                        'cuboid_center, /centerpose/detections for surface_depth '
-+                        '(position_source is set in the calibration YAML).',
++                        '(position_source is set in the calibration YAML); '
++                        '/yopo/detections_depth with pose_backend:=yopo.',
 +        ),
          DeclareLaunchArgument(
              'camera_info_topic', default_value=camera['camera_info']
          ),
-@@ -63,6 +69,19 @@ def generate_launch_description():
+@@ -63,6 +77,19 @@ def generate_launch_description():
          DeclareLaunchArgument('execute_motion', default_value='false'),
          DeclareLaunchArgument('movel_topic', default_value='/l_goal_move'),
  
@@ -1499,7 +2104,15 @@ index 6cb0840..bdb9e2c 100644
          # --- Approach --------------------------------------------------------------
          DeclareLaunchArgument(
              'pregrasp_distance',
-@@ -100,6 +119,10 @@ def generate_launch_description():
+@@ -88,6 +115,7 @@ def generate_launch_description():
+         output='screen',
+         parameters=[
+             {
++                'pose_backend': LaunchConfiguration('pose_backend'),
+                 'detections_topic': LaunchConfiguration('detections_topic'),
+                 'camera_info_topic': LaunchConfiguration('camera_info_topic'),
+                 'depth_topic': LaunchConfiguration('depth_topic'),
+@@ -100,6 +128,10 @@ def generate_launch_description():
  
                  'execute_motion': LaunchConfiguration('execute_motion'),
                  'movel_topic': LaunchConfiguration('movel_topic'),

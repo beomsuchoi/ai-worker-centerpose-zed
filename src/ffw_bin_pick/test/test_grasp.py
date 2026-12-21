@@ -8,6 +8,7 @@ from ffw_bin_pick.grasp import (
     object_in_eef,
     quaternion_to_rotation,
     rotation_to_quaternion,
+    tilted_grasp,
     Tote,
     yaw_for_closing_direction,
 )
@@ -88,6 +89,29 @@ def test_object_in_eef_roundtrip():
     t_eef[:3, :3] = eef_rotation(g.yaw_candidates[0])
     t_eef[:3, 3] = g.position
     assert np.allclose((t_eef @ rel)[:3, 3], center)
+
+
+def test_tilted_grasp_keeps_fingers_on_the_same_faces():
+    center = standing(0.20)
+    g = compute_topdown_grasp(center, upright(50.0), [0.208, 0.20, 0.08], TOTE,
+                              GraspSettings(object_type='box', grasp_depth=0.045))
+    yaw, tilt = g.yaw_candidates[0], math.radians(25.0)
+    eef, pre = tilted_grasp(g, yaw, tilt)
+    r = eef_rotation(yaw, tilt)
+    # Closing axis unchanged (horizontal, across the narrow side); fingers lean 25 deg.
+    assert np.allclose(r[:, 1], eef_rotation(yaw)[:, 1])
+    assert math.isclose(math.degrees(math.acos(r[2, 2])), 25.0, abs_tol=1e-6)
+    # Open fingertips over the same xy, never deeper than the vertical grasp.
+    tips, tips_vertical = eef + r @ [0, 0, 0.02], g.position + [0, 0, 0.02]
+    assert np.allclose(tips[:2], tips_vertical[:2])
+    assert tips_vertical[2] < tips[2] < tips_vertical[2] + 0.02
+    # Approach along the fingers, starting at the pregrasp height.
+    assert math.isclose(pre[2], g.pregrasp_z)
+    assert np.allclose(np.cross(pre - eef, r[:, 2]), 0.0, atol=1e-9)
+    # Held at the tilted pose, the object comes back upright for any place yaw.
+    rel = object_in_eef(g, yaw, center, upright(50.0), tilt, eef)
+    held = eef_rotation(1.0, tilt) @ rel[:3, :3]
+    assert np.allclose(abs(held[2, 1]), 1.0)
 
 
 def test_tote_collision_boxes_cover_walls():

@@ -11,7 +11,10 @@ from launch.substitutions import LaunchConfiguration
 def generate_launch_description():
     share = get_package_share_directory('ffw_bin_pick')
     args = [
-        DeclareLaunchArgument('object_type', default_value='box', description='box | bottle'),
+        DeclareLaunchArgument('pose_backend', default_value='centerpose',
+                              description='centerpose | yopo'),
+        DeclareLaunchArgument('object_type', default_value='',
+                              description='box | bottle | auto (yopo); empty = box / auto'),
         DeclareLaunchArgument('execute_motion', default_value='false'),
         DeclareLaunchArgument('arm_mode', default_value='auto'),
         DeclareLaunchArgument('use_octomap', default_value='false'),
@@ -26,6 +29,7 @@ def generate_launch_description():
     node = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(os.path.join(share, 'launch', 'bin_pick.launch.py')),
         launch_arguments={name: LaunchConfiguration(name) for name in (
-            'object_type', 'execute_motion', 'arm_mode', 'obstacle_cloud_input')}.items(),
+            'pose_backend', 'object_type', 'execute_motion', 'arm_mode',
+            'obstacle_cloud_input')}.items(),
     )
     return LaunchDescription(args + [moveit, node])

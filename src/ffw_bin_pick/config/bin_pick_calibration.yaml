@@ -7,27 +7,47 @@ bin_pick:
     # cuboid_center: depth-scaled CenterPose cuboid (/centerpose/detections_depth).
     position_source: depth_top
 
-    # --- Tote (open box on the floor) ------------------------------------------------------
-    # TODO measure: center / yaw / inner size are placeholders; rim height and depth are measured.
-    # With the lift at -0.05 (initial pose) the camera sees box tops from x ~0.36 m; picks reach
-    # x 0.30-0.40 there and up to ~0.50 with the lift lowered (lift_candidates), so keep the
-    # objects around x 0.36-0.50 m.
-    # x extended to the arm's reach (2026-12-18): near inner wall x 0.25 (base front 0.225),
-    # far inner wall x 0.65 = max straight-down reach (~0.53 at y 0, 0.59-0.62 at |y| 0.1-0.2
-    # with the lift lowered, URDF IK) + 3 cm for the fingers.
-    tote_center_xy: [0.45, 0.0]
-    tote_yaw_deg: 0.0
-    tote_inner_size: [0.40, 0.50]     # inner length along tote x, width along tote y
-    tote_rim_z: 0.88                  # floor -> top of the walls (measured)
-    tote_depth: 0.095                 # rim -> inner floor (measured)
-    tote_wall_thickness: 0.01
+    # --- Tote ----------------------------------------------------------------------------------
+    # Measured 2026-12-22 from the robot ZED (head as in the initial pose): a 600x400 crate on a
+    # table, robot in front of it.
+    #   rim: depth on the near / left / right rims, far rim from the RGB edge projected onto the
+    #     rim height (the black inside of the crate gives the ZED no depth: floor and far wall
+    #     are interpolated, the floor looked 18 deg tilted).
+    #   floor: the user measured the inner depth as ~10 cm (camera estimate 0.946-0.976).
+    # Re-measure if the crate or the robot moves.
+    # These are camera measurements: the node shifts the tote and table by grasp_offset_xyz
+    # (below), the same camera -> arm correction every detected object gets, so they stay
+    # consistent in the planning scene (tote center x 0.544 -> 0.594 with the current 0.05).
+    tote_center_xy: [0.544, -0.006]
+    tote_yaw_deg: 0.0                 # walls measured within -1..+4 deg of base x / y
+    tote_inner_size: [0.353, 0.578]   # inner opening at the rim: along base x, along base y
+    tote_rim_z: 1.055                 # rims measured 1.046-1.058
+    tote_depth: 0.10                  # rim -> inner floor (user, 2026-12-22; floor z 0.955)
+    tote_wall_thickness: 0.02         # rim lip
+    # Table under the crate (planning scene only, base frame). White and textureless, so its
+    # height cannot be measured: top_z = tote floor - 1 cm, the highest it can be.
+    table:
+      x_range: [0.30, 0.80]
+      y_range: [-0.55, 0.55]
+      top_z: 0.945
 
     # --- Grasp / approach --------------------------------------------------------------------
-    approach_clearance: 0.08          # pregrasp: eef this far above max(rim, object top)
-    lift_clearance: 0.03              # lift until the object bottom is this far above the rim
+    # 2026-12-22 (crate on the table, objects up to 1.16 m): pregrasp 3 cm lower for reach (the
+    # open fingertips stay 7 cm above the top); lift higher, the held object grazed the crate.
+    approach_clearance: 0.05          # pregrasp: eef this far above max(rim, object top)
+    lift_clearance: 0.06              # lift until the object bottom is this far above the rim
+                                      # and the tallest neighbour; the move to the place
+                                      # hover stays at that height
     floor_clearance: 0.01             # closed fingertips stay this far above the tote floor
     inside_margin: 0.02               # object center must be this far inside the inner walls
     max_tilt_deg: 25.0                # only upright objects
+    # Gripper lean (deg) about its finger closing axis, tried only when the vertical grasp has no
+    # solution at any lift height (2026-12-22: a box turned ~50 deg near the middle of the crate
+    # has no vertical IK solution for either arm; leaned 15 deg it has). The fingers stay on the
+    # same two faces, the object stays upright up to the place, the lean direction (+/-) comes
+    # from the 180 deg wrist alternatives; 35 deg reaches a bottle at arm x 0.68. [] = vertical
+    # only.
+    tilt_candidates_deg: [15.0, 25.0, 35.0]
     bottom_check_tolerance: 0.04      # warn if cuboid bottom != tote floor by more than this
     # Lift used while picking: observe/capture at the initial height (-0.05); if an object is
     # out of reach there, these heights are tried (nearest first), the lift is moved for that
@@ -42,28 +62,33 @@ bin_pick:
     objects:
       box:                            # CenterPose cereal_box model
         grasp_type: box               # grip across the shorter horizontal side
-        grasp_depth: 0.025            # open fingertips this far below the box top (was 0.04)
+        grasp_depth: 0.045            # open fingertips this far below the box top (2026-12-22:
+                                      # 0.025 held only the top edge; pads are 5.5 cm long,
+                                      # the palm stays 1 cm above the top)
         gripper_closed_position: 0.75
       bottle:
         grasp_type: bottle            # round: try these yaws (deg) until one plans
-        grasp_depth: 0.02             # cap / neck (was 0.035; robot test 2026-12-18)
+        grasp_depth: 0.04             # cap + neck (2026-12-22: 0.02 held only the cap)
         gripper_closed_position: 0.7
         yaw_candidates_deg: [0.0, 45.0, -45.0, 90.0]
 
     # --- Virtual test (~/test_virtual): no camera, nothing in the tote -----------------------
     # Pretend one object stands in the tote in front of the robot and run the pick with it
     # (plan only, or executed with execute_motion:=true; the gripper closes on air).
+    # Arm frame, no offsets applied (unlike detections). Default: the box of 2026-12-22
+    # (20.8 x 8 x 19 cm, long side 54 deg from base x) where the left arm reached it in the fake
+    # demo, in the measured tote shifted by grasp_offset_xyz (the table above, shifted, too).
     virtual_test:
       object_type: box                # box | bottle (grasp settings from objects:)
-      object_xy: [0.42, 0.0]          # center of the work area
-      object_size: [0.08, 0.05, 0.11] # along base x, base y, height
-      object_yaw_deg: 0.0
-      tote_center_xy: [0.45, 0.0]
+      object_xy: [0.553, 0.009]
+      object_size: [0.208, 0.08, 0.19] # along base x, base y (before yaw), height
+      object_yaw_deg: 54.0
+      tote_center_xy: [0.594, -0.006]
       tote_yaw_deg: 0.0
-      tote_inner_size: [0.40, 0.50]
-      tote_rim_z: 0.88
-      tote_depth: 0.095
-      tote_wall_thickness: 0.01
+      tote_inner_size: [0.353, 0.578]
+      tote_rim_z: 1.055
+      tote_depth: 0.10
+      tote_wall_thickness: 0.02
 
     # --- Arms ---------------------------------------------------------------------------------
     arm_split_y: 0.0                  # left arm if object y >= this, else right
@@ -72,8 +97,11 @@ bin_pick:
     ready_joints: [1.4545373609880325, 0.14897589979848755, 0.26106435533828753,
                    -2.197091920348831, 0.3863833951736012, -0.7401217617050112,
                    -0.3450942567232166]
-    # TODO teach: where to put the picked object (gripper pointing down, outside the tote).
-    place_hover_xyz: [0.40, 0.38, 1.00]
+    # Where the picked object goes (gripper pointing down): beside the crate on the table, 15 cm
+    # outside its side wall (at y 0.38 a held 21 cm box touched the wall). Checked in the fake
+    # demo with the 2026-12-22 objects. It is released no lower than it was picked (the table
+    # height is unknown), so it may drop a few cm. Move it if the objects should go elsewhere.
+    place_hover_xyz: [0.42, 0.45, 1.15]
     place_yaw_deg: 0.0
     place_lower_distance: 0.10        # never below the height the object was picked at
     yaw_bias_deg: 0.0
@@ -85,5 +113,17 @@ bin_pick:
       ready_joints: [1.4304011320286443, -0.15785621045335677, -0.14885605754943398,
                      -2.208956303005134, -0.21769344540580213, -0.7225289195439477,
                      0.24942435698426815]
-      place_hover_xyz: [0.40, -0.38, 1.00]
+      place_hover_xyz: [0.42, -0.45, 1.15]
       place_yaw_deg: 0.0
+
+    # --- pose_backend:=yopo: these keys override the values above (nested dicts merged key by
+    # key). One node picks every class listed under objects: (object_type auto); other classes
+    # (e.g. can) stay in the planning scene as obstacles. depth_top still measures the top and
+    # xy from depth; YOPO gives the footprint, orientation and class. refined =
+    # /yopo/detections_depth: since YOPO d62a541 it works in the tote (3/3 objects) and its
+    # sizes / upright axes are right; the RGB stream (raw) gave a 16.8 cm thick box and a bottle
+    # tilted 37 deg on 2026-12-22, so both were skipped. Objects YOPO cannot verify are not
+    # picked.
+    yopo:
+      position_source: depth_top
+      yopo_detections: refined
