@@ -6,6 +6,8 @@ AI Worker(ROBOTIS) 연동용 소스도 함께 받습니다.
 - 검증 환경: Ubuntu 24.04, RTX 4070 Laptop, NVIDIA 드라이버 610.57, Isaac ROS 4.6 (Jazzy, Docker 모드), ZED SDK 5.2
 - 사용법과 결과 해석: [`src/zedm_centerpose_eval/README.md`](src/zedm_centerpose_eval/README.md)
 
+**ZED Mini로 YOPO를 사용하려면** 새 PC에서는 [사전 준비](#사전-준비-한-번)부터, 기존 CenterPose 환경에서는 [YOPO 최초 설치](#yopo-최초-설치)부터 진행합니다. 이미 설치했다면 [실행 명령](#centerpose와-yopo-선택-실행)만 사용합니다. 인식과 좌표 확인에는 로봇 팔이나 호스트의 로봇 제어 패키지가 필요 없습니다.
+
 ## 구성
 
 | 경로 | 내용 |
@@ -46,10 +48,13 @@ Isaac ROS CLI(`isaac-ros`)는 `setup.sh`가 없으면 설치합니다(apt 저장
 
 ## 설치
 
+새 PC에서 CenterPose와 YOPO를 함께 쓰려면 아래 순서로 설치합니다. **YOPO만 사용할 경우** [모델과 엔진 생성을 생략하는 설치 절차](src/ffw_yopo/README.md#최초-설치)를 따르세요.
+
 **`~/ai-worker_ws`에 받는 것을 권장합니다.** 기존 `~/.bashrc` 설정과 문서의 경로가 이 위치를 기준으로 되어 있습니다.
 
 ```bash
-git clone <이 저장소 URL> ~/ai-worker_ws
+git clone --branch feature/yopo-multi-object \
+  https://github.com/beomsuchoi/ai-worker-centerpose-zed.git ~/ai-worker_ws
 cd ~/ai-worker_ws
 ./setup.sh                          # 전체: 모델 8종 x 2 백본 (다운로드 약 1.7GB, 엔진 생성 약 40분)
 # MODELS="shoe bottle" ./setup.sh   # 일부 모델만
@@ -64,6 +69,37 @@ cd ~/ai-worker_ws
 6. Isaac ROS 이미지 빌드 (`isaac-ros activate --build-local --build-only`, 처음에는 수십 분)
 7. TensorRT 엔진 생성
 8. `~/.bashrc`에 `ISAAC_ROS_WS` 추가
+
+## YOPO 최초 설치
+
+위의 `setup.sh`는 Isaac ROS 컨테이너와 ZED, CenterPose를 준비합니다. YOPO 모델과 Python 환경은 아래에서 따로 설치합니다. 인터넷 연결이 필요합니다. 시험 노트북에서 `isaac_ros_assets/yopo/`는 약 **6.6 GiB**를 사용했습니다. Docker 이미지와 설치 중 임시 파일을 위한 여유 공간은 별도로 확보하세요.
+
+**1. Ubuntu 호스트에서 브랜치를 준비합니다.** 새 PC에서 위의 설치를 마쳤다면 새 터미널을 열고 2단계로 이동합니다. 기존 CenterPose 저장소를 사용한다면 작업 중인 변경 사항을 먼저 확인한 뒤 다음을 실행합니다.
+
+```bash
+cd ~/ai-worker_ws
+git fetch origin
+git switch feature/yopo-multi-object
+git pull --ff-only origin feature/yopo-multi-object
+```
+
+**2. 호스트에서 기존 Isaac ROS 컨테이너에 들어갑니다.**
+
+```bash
+cd ~/ai-worker_ws
+isaac-ros activate
+```
+
+**3. 컨테이너 안에서 가상환경과 작업 화면에 필요한 패키지를 설치하고 YOPO를 빌드합니다.**
+
+```bash
+cd /workspaces/isaac_ros-dev
+sudo apt-get update
+sudo apt-get install -y python3-venv python3-tk python3-pil python3-pil.imagetk
+./src/ffw_yopo/scripts/install.sh
+```
+
+`install.sh`가 YOPO 공식 소스와 HouseCat6D Swin-L 가중치(약 892 MB)를 받고, 전용 가상환경에 Python 의존성을 설치합니다. GPU 인식을 확인한 뒤 `ffw_yopo`와 `ffw_task_ui`를 빌드합니다. 완료되면 같은 컨테이너에서 [YOPO를 실행](#centerpose와-yopo-선택-실행)하세요.
 
 ## 호스트 설정 (로봇 pick & place용, 직접 실행)
 
@@ -106,21 +142,27 @@ src/zedm_centerpose_eval/scripts/run_model.sh bottle 0.21 fan  # 물병, FAN-sma
 
 ### CenterPose와 YOPO 선택 실행
 
-노트북에 직접 연결한 ZED Mini와 기존 Isaac ROS 컨테이너를 사용합니다. YOPO는 별도 패키지로 실행되며 CenterPose 설정과 로봇 제어 노드는 그대로 둡니다. 카메라를 사용 중인 다른 드라이버가 있다면 먼저 종료합니다.
+ZED Mini를 노트북의 USB 3.0 포트에 연결합니다. **기본 실행 명령이 ZED Mini 드라이버까지 시작합니다.** 별도의 ZED 실행 터미널은 필요 없습니다.
 
-호스트에서 컨테이너에 들어갑니다.
+호스트에서 컨테이너에 들어갑니다. 이미 컨테이너 안이라면 이 단계는 건너뜁니다.
 
 ```bash
 cd ~/ai-worker_ws
 isaac-ros activate
 ```
 
-컨테이너 안에서 실행합니다. 최초 설치 시 공식 HouseCat6D Swin-L 가중치와 Python 의존성을 `isaac_ros_assets/yopo/`에 내려받고 `ffw_yopo`와 `ffw_task_ui`를 함께 빌드합니다.
+[최초 설치](#yopo-최초-설치)를 마친 뒤 컨테이너에서 다음 명령으로 YOPO와 작업 화면을 엽니다. `DISPLAY=:0`은 시험 노트북의 화면입니다.
 
 ```bash
 cd /workspaces/isaac_ros-dev
-./src/ffw_yopo/scripts/install.sh  # 최초 설치 또는 재빌드
 DISPLAY=:0 ./scripts/run_pose.sh pose_backend:=yopo
+```
+
+이미 로컬 ZED 드라이버가 RGB, CameraInfo, 정렬된 깊이 영상을 발행한다면 **위 실행 명령 대신** 다음 명령을 사용합니다. `use_camera:=false`는 드라이버의 중복 실행을 막습니다. [입력 토픽](src/ffw_yopo/README.md#입출력과-화면-표시)이 일치하는지 확인하세요.
+
+```bash
+cd /workspaces/isaac_ros-dev
+DISPLAY=:0 ./scripts/run_pose.sh pose_backend:=yopo use_camera:=false
 ```
 
 YOPO는 물병·박스·캔 종류를 지정하지 않아도 한 번에 추론합니다. `Capture coordinates`로 화면과 좌표를 함께 고정한 뒤 표에서 물체 한 개를 선택합니다. `Resume live`로 돌아가면 선택이 해제됩니다. 이 화면은 좌표 확인용이며 로봇에 명령을 보내지 않습니다.
