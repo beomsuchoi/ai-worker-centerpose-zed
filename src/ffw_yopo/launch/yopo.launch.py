@@ -30,7 +30,7 @@ def generate_launch_description():
     share = Path(get_package_share_directory('ffw_yopo'))
     zed = Path(get_package_share_directory('zed_wrapper'))
     defaults = {
-        'use_camera': 'true',
+        'use_camera': 'false',
         'task_ui': 'false',
         'depth_topic': '/zed/zed_node/depth/depth_registered',
         'depth_check': 'false',

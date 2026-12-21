@@ -51,28 +51,37 @@ sudo apt-get install -y python3-venv python3-tk python3-pil python3-pil.imagetk
 
 ## 실행
 
-ZED Mini를 노트북의 USB 3.0 포트에 연결한다. 새 터미널에서는 **호스트**에서 먼저 컨테이너에 들어간다. 설치 직후 같은 컨테이너에 있다면 이 단계는 건너뛴다.
+### AI Worker bringup 영상 사용 (기본)
+
+로봇에서 AI Worker bringup과 Zenoh를 먼저 실행한다. YOPO는 [Zenoh 설정](../../zenoh_env.sh)을 불러와 로봇이 발행하는 [ZED 토픽](#입출력과-화면-표시)을 구독한다. **로컬 ZED 드라이버는 시작하지 않는다.** 로봇 영상이 들어오지 않아도 로컬 카메라로 자동 전환하지 않는다.
+
+노트북 **호스트**에서 컨테이너에 들어간다. 이미 컨테이너 안에 있다면 이 단계는 건너뛴다.
 
 ```bash
 cd ~/ai-worker_ws
 isaac-ros activate
 ```
 
-**컨테이너 안에서 아래 두 경우 중 하나만 실행한다.** `DISPLAY=:0`은 시험 노트북의 디스플레이다. 다른 환경에서는 해당 화면의 `DISPLAY` 값을 사용한다.
-
-**ZED Mini를 직접 연결한 경우**에는 다음 한 줄로 드라이버, 깊이 보정이 포함된 YOPO 추론과 작업 화면을 함께 시작한다. [기본 설정](launch/yopo.launch.py)이 `use_camera:=true`이므로 ZED 드라이버를 따로 실행할 필요가 없다.
+**컨테이너 안에서** YOPO와 작업 화면을 시작한다. `camera_source:=robot`을 지정해도 동일하다. `DISPLAY=:0`은 시험 노트북의 화면이다.
 
 ```bash
 cd /workspaces/isaac_ros-dev
 DISPLAY=:0 ./scripts/run_pose.sh pose_backend:=yopo
 ```
 
-**로컬 ZED 드라이버가 이미 실행 중인 경우**에는 `use_camera:=false`로 기존 영상을 사용한다. 이때도 RGB, CameraInfo, 정렬된 깊이 영상이 필요하다. [기본 입력 토픽](#입출력과-화면-표시)과 이름이 다르면 `image_topic`, `info_topic`, `depth_topic`을 지정한다.
+### 노트북에 ZED Mini를 직접 연결할 때
+
+USB 3.0 포트에 연결한 ZED Mini를 사용할 때는 위 실행 명령 대신 아래 두 경우 중 하나를 선택한다. 로컬 모드는 `zenoh_env.sh`를 불러오지 않는다.
 
 ```bash
-cd /workspaces/isaac_ros-dev
-DISPLAY=:0 ./scripts/run_pose.sh pose_backend:=yopo use_camera:=false
+# YOPO와 함께 로컬 ZED 드라이버 시작 (use_camera:=true만 지정해도 동일)
+DISPLAY=:0 ./scripts/run_pose.sh pose_backend:=yopo camera_source:=local
+
+# 별도 터미널에서 이미 실행 중인 로컬 ZED 드라이버 사용
+DISPLAY=:0 ./scripts/run_pose.sh pose_backend:=yopo camera_source:=local use_camera:=false
 ```
+
+입력 토픽 이름이 다르면 `image_topic`, `info_topic`, `depth_topic`을 지정한다. 로봇 영상을 사용하면서 로컬 드라이버도 시작하도록 `camera_source:=robot use_camera:=true`를 함께 지정하면 실행을 중단한다.
 
 ### 다중 물체 작업 화면
 
@@ -82,25 +91,23 @@ DISPLAY=:0 ./scripts/run_pose.sh pose_backend:=yopo use_camera:=false
 - 영상과 좌표의 원본 시각과 광학 프레임이 일치해야 한다. 0.8초 넘게 지연된 장면은 새로 캡처할 수 없다. 외부 카메라를 사용할 때는 두 장치의 시계 동기화도 확인한다.
 
 ```bash
-# 작업 화면 없이 기존 image_view 사용
-DISPLAY=:0 ./src/ffw_yopo/scripts/live.sh
+# AI Worker 영상에 작업 화면 없이 image_view 사용
+DISPLAY=:0 ./scripts/run_pose.sh pose_backend:=yopo task_ui:=false image_view:=true
 
 # GUI 없이 YOPO를 실행하고 다른 셸에서 작업 화면만 시작할 경우
 ./scripts/run_pose.sh pose_backend:=yopo task_ui:=false
-# 두 번째 셸에서 다음 환경을 불러온다.
-source /opt/ros/jazzy/setup.bash
+# 두 번째 컨테이너 셸에서도 같은 로봇의 Zenoh 설정을 불러온다.
+cd /workspaces/isaac_ros-dev
+source ./zenoh_env.sh
 source /opt/ros_ws/install/setup.bash
 source isaac_ros_assets/yopo/install/local_setup.bash
 DISPLAY=:0 ros2 launch ffw_task_ui task_ui.launch.py pose_backend:=yopo
 
-# 로봇 ZED가 이미 영상을 발행하는 경우에만 사용
-DISPLAY=:0 ./scripts/run_pose.sh pose_backend:=yopo camera_source:=robot
-
-# CenterPose 물병 모델과 엔진을 준비한 경우 YOPO 종료 후 전환
+# YOPO 종료 후 로컬 ZED와 기존 CenterPose 물병 모델로 전환
 DISPLAY=:0 ./scripts/run_pose.sh pose_backend:=centerpose bottle 0.21
 ```
 
-`camera_source:=robot`은 기존 `zenoh_env.sh`를 사용하고 로컬 ZED 드라이버를 띄우지 않는다. 입력은 `/zed/zed_node/left/image_rect_color`, `/zed/zed_node/left/camera_info`, `/zed/zed_node/depth/depth_registered`이다. 카메라를 두 번 시작하지 않는다. 외부 로봇 카메라 경로는 이번 노트북 시험에 포함하지 않았다. `pose_backend`를 생략하면 기존 CenterPose 실행 인자를 사용한다.
+`pose_backend`를 생략하면 기존 CenterPose 실행 방식을 사용한다. CenterPose의 기본 카메라는 노트북에 연결한 ZED이며, 로봇 영상을 쓰려면 `camera_source:=robot`을 지정한다.
 
 직접 실행한 터미널에서는 Ctrl+C로 종료한다. 백그라운드에서 실행한 실험은 같은 컨테이너에서 아래 명령으로 중단한다. 저장한 PID와 ROS launch 명령을 확인하고 SIGINT를 보낸다.
 
@@ -108,14 +115,16 @@ DISPLAY=:0 ./scripts/run_pose.sh pose_backend:=centerpose bottle 0.21
 ./src/ffw_yopo/scripts/live.sh stop
 ```
 
-`live.sh`의 실험 설정은 아래와 같다. 각 명령은 별도로 실행한다. 한 번에 하나의 ZED 드라이버만 사용한다.
+### 로컬 실험용 실행 옵션
+
+`live.sh`, `run.sh`, `ros2 launch ffw_yopo yopo.launch.py`를 직접 사용하면 현재 셸의 ROS 환경에서 로컬 형식의 토픽을 구독한다. 기본값은 `use_camera:=false`이다. 로봇의 Zenoh 설정과 토픽을 자동으로 적용하려면 위의 `run_pose.sh pose_backend:=yopo`를 사용한다. 아래 명령은 각각 따로 실행한다.
 
 ```bash
 # 실시간 권장 설정. HD720 30 Hz 촬영, 15 Hz 발행, ULTRA 깊이
-DISPLAY=:0 ./src/ffw_yopo/scripts/run.sh depth_check:=true input_width:=416 cuda_graph:=true stabilize:=true
+DISPLAY=:0 ./src/ffw_yopo/scripts/run.sh use_camera:=true depth_check:=true input_width:=416 cuda_graph:=true stabilize:=true
 
 # RGB 단독 기준 설정. 640 폭, FP16, 검출 기준 0.30
-DISPLAY=:0 ./src/ffw_yopo/scripts/run.sh
+DISPLAY=:0 ./src/ffw_yopo/scripts/run.sh use_camera:=true
 
 # ZED wrapper를 별도로 실행 중인 경우
 ./src/ffw_yopo/scripts/run.sh use_camera:=false image_view:=false
@@ -144,8 +153,10 @@ DISPLAY=:0 ./src/ffw_yopo/scripts/run.sh
 
 | 토픽 | 타입 | 의미 |
 |---|---|---|
-| /zed/zed_node/rgb/color/rect/image | sensor_msgs/msg/Image | 정류 RGB 입력, 최신 프레임 한 장만 대기 |
-| /zed/zed_node/rgb/color/rect/camera_info | sensor_msgs/msg/CameraInfo | 정류 후 투영행렬 P와 영상 크기 |
+| /zed/zed_node/left/image_rect_color | sensor_msgs/msg/Image | AI Worker 정류 RGB 입력 (기본) |
+| /zed/zed_node/left/camera_info | sensor_msgs/msg/CameraInfo | AI Worker 왼쪽 카메라 보정 정보 (기본) |
+| /zed/zed_node/rgb/color/rect/image | sensor_msgs/msg/Image | 로컬 ZED 정류 RGB 입력 |
+| /zed/zed_node/rgb/color/rect/camera_info | sensor_msgs/msg/CameraInfo | 로컬 ZED 정류 후 투영행렬 P와 영상 크기 |
 | /zed/zed_node/depth/depth_registered | sensor_msgs/msg/Image | 깊이 모드에서 사용. 32FC1은 m, 16UC1은 mm |
 | /yopo/detections | vision_msgs/msg/Detection3DArray | YOPO RGB 검출과 보정 전 자세 |
 | /yopo/image_visualized | sensor_msgs/msg/Image | RGB 추정 결과, BGR8. 깊이 모드에서는 구독자가 있을 때 렌더링 |
@@ -181,11 +192,12 @@ DISPLAY=:0 ./src/ffw_yopo/scripts/run.sh
 
 ## 테스트 재현
 
-같은 컨테이너의 새 셸에서 실행한다. 실시간 계측에는 실행 중인 노드와 같은 ROS_DOMAIN_ID가 필요하다. 이 컨테이너에서는 99였다.
+같은 컨테이너의 새 셸에서 실행한다. 실시간 계측에는 실행 중인 노드와 같은 ROS 환경이 필요하다. AI Worker 영상을 계측할 때는 아래에서 Zenoh 설정 줄의 주석을 해제한다. 기존 로컬 시험의 ROS_DOMAIN_ID는 99였다.
 
 ```bash
 cd /workspaces/isaac_ros-dev
 source /opt/ros/jazzy/setup.bash
+# source ./zenoh_env.sh  # AI Worker 영상을 계측할 때만 사용
 source /opt/ros_ws/install/setup.bash
 A="$PWD/isaac_ros_assets/yopo"
 source "$A/install/local_setup.bash"
@@ -265,3 +277,8 @@ export ROS_DOMAIN_ID=116 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
 - 최종 14초간 시각화 영상 수신 속도 8.46 Hz, 지연 중앙값 195.5 ms, 95백분위 263.9 ms였다. 센서 원본 시각부터 ROS 영상 수신까지 측정했다. 실제 화면 표시 지연은 포함하지 않는다.
 - 실시간 영상에서 화면 고정, 개별 행 선택, 실시간 복귀를 시험했다. 기본 CenterPose와 YOPO 작업 화면에서 각각 올바른 압축 영상 토픽을 구독했다. 기존 CenterPose 물병 모델도 전환 명령으로 실행해 검출·보정·축 영상 메시지를 각각 12개씩 받았다.
 - 실물 캔, 로봇 제어, 로봇 카메라 전송과 절대 자세 정확도는 검증하지 않았다. 이번 작업에서는 기존 CenterPose 소스와 외부 `src/ai_worker`를 변경하지 않았다. 최신 상위 저장소의 로봇 파지 패치는 적용 가능 여부만 확인했으며 실제 로봇 연동 전에 확인해야 한다.
+
+## 카메라 선택 시험 (2026-12-21)
+
+- 카메라 선택 관련 9개를 포함해 `ffw_yopo` 테스트 24개가 통과했다. 기본 실행, 로컬 드라이버 시작과 재사용, 충돌하는 인자 처리, 기존 CenterPose 실행 경로를 확인했다.
+- 노트북 내부의 Zenoh 라우터와 모의 bringup을 사용했다. 로컬 ZED 노드가 시작되지 않았고, 같은 물병 사진을 입력한 5프레임에서 검출 결과와 시각화 JPEG의 시각이 일치했다. 실제 AI Worker와의 통신은 시험하지 않았다.

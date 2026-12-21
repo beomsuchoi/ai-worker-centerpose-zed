@@ -142,7 +142,7 @@ src/zedm_centerpose_eval/scripts/run_model.sh bottle 0.21 fan  # 물병, FAN-sma
 
 ### CenterPose와 YOPO 선택 실행
 
-ZED Mini를 노트북의 USB 3.0 포트에 연결합니다. **기본 실행 명령이 ZED Mini 드라이버까지 시작합니다.** 별도의 ZED 실행 터미널은 필요 없습니다.
+**YOPO는 기본으로 AI Worker bringup이 발행하는 ZED 영상을 구독합니다.** 로봇에서 bringup과 Zenoh를 먼저 실행하세요. YOPO는 노트북의 ZED 드라이버를 시작하지 않습니다.
 
 호스트에서 컨테이너에 들어갑니다. 이미 컨테이너 안이라면 이 단계는 건너뜁니다.
 
@@ -151,23 +151,22 @@ cd ~/ai-worker_ws
 isaac-ros activate
 ```
 
-[최초 설치](#yopo-최초-설치)를 마친 뒤 컨테이너에서 다음 명령으로 YOPO와 작업 화면을 엽니다. `DISPLAY=:0`은 시험 노트북의 화면입니다.
+[최초 설치](#yopo-최초-설치)를 마친 뒤 컨테이너에서 다음 명령으로 YOPO와 작업 화면을 엽니다. 스크립트가 [Zenoh 설정](zenoh_env.sh)을 불러옵니다. `DISPLAY=:0`은 시험 노트북의 화면입니다.
 
 ```bash
 cd /workspaces/isaac_ros-dev
 DISPLAY=:0 ./scripts/run_pose.sh pose_backend:=yopo
 ```
 
-이미 로컬 ZED 드라이버가 RGB, CameraInfo, 정렬된 깊이 영상을 발행한다면 **위 실행 명령 대신** 다음 명령을 사용합니다. `use_camera:=false`는 드라이버의 중복 실행을 막습니다. [입력 토픽](src/ffw_yopo/README.md#입출력과-화면-표시)이 일치하는지 확인하세요.
+노트북에 ZED Mini를 직접 연결해 드라이버도 함께 시작하려면 위 명령에 `camera_source:=local`을 추가합니다.
 
 ```bash
-cd /workspaces/isaac_ros-dev
-DISPLAY=:0 ./scripts/run_pose.sh pose_backend:=yopo use_camera:=false
+DISPLAY=:0 ./scripts/run_pose.sh pose_backend:=yopo camera_source:=local
 ```
 
 YOPO는 물병·박스·캔 종류를 지정하지 않아도 한 번에 추론합니다. `Capture coordinates`로 화면과 좌표를 함께 고정한 뒤 표에서 물체 한 개를 선택합니다. `Resume live`로 돌아가면 선택이 해제됩니다. 이 화면은 좌표 확인용이며 로봇에 명령을 보내지 않습니다.
 
-기존 CenterPose로 전환할 때는 YOPO를 종료한 후 원래 명령 또는 아래 명령을 사용합니다.
+CenterPose의 기본값은 기존과 같습니다. YOPO를 종료한 뒤 로봇 영상에는 `camera_source:=robot`을 지정하고, 노트북에 직접 연결한 ZED Mini에는 아래 명령을 사용합니다.
 
 ```bash
 DISPLAY=:0 ./scripts/run_pose.sh pose_backend:=centerpose bottle 0.21
