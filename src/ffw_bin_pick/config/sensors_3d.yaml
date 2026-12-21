@@ -1,0 +1,13 @@
+# MoveIt octomap from the filtered obstacle cloud (bin_pick_node obstacle_cloud_input:=...).
+# Needs: sudo apt install ros-jazzy-moveit-ros-perception
+sensors:
+  - bin_pick_cloud
+bin_pick_cloud:
+  sensor_plugin: occupancy_map_monitor/PointCloudOctomapUpdater
+  point_cloud_topic: /bin_pick/obstacle_cloud
+  max_range: 2.0
+  point_subsample: 1
+  padding_offset: 0.03
+  padding_scale: 1.0
+  max_update_rate: 2.0
+  filtered_cloud_topic: /bin_pick/octomap_filtered_cloud

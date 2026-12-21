@@ -1,0 +1,89 @@
+# Bin picking calibration (base_link, metres; base_link origin is on the floor).
+bin_pick:
+  ros__parameters:
+    # depth_top (default): CenterPose gives the object's 2D footprint and orientation; its top
+    #   height and top-face xy are measured in the depth image (needs tote_rim_z/tote_depth).
+    #   CenterPose's own 3D scale varied 0.18-0.30 m for a 21 cm object in the tote.
+    # cuboid_center: depth-scaled CenterPose cuboid (/centerpose/detections_depth).
+    position_source: depth_top
+
+    # --- Tote (open box on the floor) ------------------------------------------------------
+    # TODO measure: center / yaw / inner size are placeholders; rim height and depth are measured.
+    # With the lift at -0.05 (initial pose) the camera sees box tops from x ~0.36 m; picks reach
+    # x 0.30-0.40 there and up to ~0.50 with the lift lowered (lift_candidates), so keep the
+    # objects around x 0.36-0.50 m.
+    # x extended to the arm's reach (2026-12-18): near inner wall x 0.25 (base front 0.225),
+    # far inner wall x 0.65 = max straight-down reach (~0.53 at y 0, 0.59-0.62 at |y| 0.1-0.2
+    # with the lift lowered, URDF IK) + 3 cm for the fingers.
+    tote_center_xy: [0.45, 0.0]
+    tote_yaw_deg: 0.0
+    tote_inner_size: [0.40, 0.50]     # inner length along tote x, width along tote y
+    tote_rim_z: 0.88                  # floor -> top of the walls (measured)
+    tote_depth: 0.095                 # rim -> inner floor (measured)
+    tote_wall_thickness: 0.01
+
+    # --- Grasp / approach --------------------------------------------------------------------
+    approach_clearance: 0.08          # pregrasp: eef this far above max(rim, object top)
+    lift_clearance: 0.03              # lift until the object bottom is this far above the rim
+    floor_clearance: 0.01             # closed fingertips stay this far above the tote floor
+    inside_margin: 0.02               # object center must be this far inside the inner walls
+    max_tilt_deg: 25.0                # only upright objects
+    bottom_check_tolerance: 0.04      # warn if cuboid bottom != tote floor by more than this
+    # Lift used while picking: observe/capture at the initial height (-0.05); if an object is
+    # out of reach there, these heights are tried (nearest first), the lift is moved for that
+    # pick (collision-checked) and moved back afterwards.
+    lift_candidates: [0.0, -0.10, -0.15, -0.20, -0.25]
+    return_lift: true
+    # An object within this distance (m) of arm_split_y that one arm cannot reach is retried
+    # with the other arm (planning only failed, nothing moved yet).
+    other_arm_band: 0.12
+    gripper_open_position: 0.0
+
+    objects:
+      box:                            # CenterPose cereal_box model
+        grasp_type: box               # grip across the shorter horizontal side
+        grasp_depth: 0.025            # open fingertips this far below the box top (was 0.04)
+        gripper_closed_position: 0.75
+      bottle:
+        grasp_type: bottle            # round: try these yaws (deg) until one plans
+        grasp_depth: 0.02             # cap / neck (was 0.035; robot test 2026-12-18)
+        gripper_closed_position: 0.7
+        yaw_candidates_deg: [0.0, 45.0, -45.0, 90.0]
+
+    # --- Virtual test (~/test_virtual): no camera, nothing in the tote -----------------------
+    # Pretend one object stands in the tote in front of the robot and run the pick with it
+    # (plan only, or executed with execute_motion:=true; the gripper closes on air).
+    virtual_test:
+      object_type: box                # box | bottle (grasp settings from objects:)
+      object_xy: [0.42, 0.0]          # center of the work area
+      object_size: [0.08, 0.05, 0.11] # along base x, base y, height
+      object_yaw_deg: 0.0
+      tote_center_xy: [0.45, 0.0]
+      tote_yaw_deg: 0.0
+      tote_inner_size: [0.40, 0.50]
+      tote_rim_z: 0.88
+      tote_depth: 0.095
+      tote_wall_thickness: 0.01
+
+    # --- Arms ---------------------------------------------------------------------------------
+    arm_split_y: 0.0                  # left arm if object y >= this, else right
+    # Ready pose (joint goal) = folded arms of bin_pick_initial_positions.yaml (centerpose
+    # initial pose). Every pick starts from here and returns here.
+    ready_joints: [1.4545373609880325, 0.14897589979848755, 0.26106435533828753,
+                   -2.197091920348831, 0.3863833951736012, -0.7401217617050112,
+                   -0.3450942567232166]
+    # TODO teach: where to put the picked object (gripper pointing down, outside the tote).
+    place_hover_xyz: [0.40, 0.38, 1.00]
+    place_yaw_deg: 0.0
+    place_lower_distance: 0.10        # never below the height the object was picked at
+    yaw_bias_deg: 0.0
+    # Residual correction (m) added to every measured object center (both arms unless
+    # right_arm: overrides it). 2026-12-18 on the robot: the gripper stopped ~5 cm short in x.
+    grasp_offset_xyz: [0.05, 0.0, 0.0]
+
+    right_arm:
+      ready_joints: [1.4304011320286443, -0.15785621045335677, -0.14885605754943398,
+                     -2.208956303005134, -0.21769344540580213, -0.7225289195439477,
+                     0.24942435698426815]
+      place_hover_xyz: [0.40, -0.38, 1.00]
+      place_yaw_deg: 0.0

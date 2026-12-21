@@ -1,5 +1,5 @@
 diff --git a/ffw_centerpose/config/ffw_sg2_rev1_follower/centerpose_bottle_calibration.yaml b/ffw_centerpose/config/ffw_sg2_rev1_follower/centerpose_bottle_calibration.yaml
-index b3a47f9..bbb1a79 100644
+index b3a47f9..f177e38 100644
 --- a/ffw_centerpose/config/ffw_sg2_rev1_follower/centerpose_bottle_calibration.yaml
 +++ b/ffw_centerpose/config/ffw_sg2_rev1_follower/centerpose_bottle_calibration.yaml
 @@ -1,7 +1,13 @@
@@ -7,9 +7,9 @@ index b3a47f9..bbb1a79 100644
    ros__parameters:
      fixed_grasp_z: 0.8241714239120483
 -    grasp_position_offset: [0.01, -0.04, 0.0]
-+    grasp_position_offset: [0.15, 0.0, 0.0]
++    grasp_position_offset: [-3.0, 0.0, 0.0]
 +    # Front surface -> center axis along the camera ray (~bottle radius, m). 0.0 = old behavior.
-+    bottle_depth_center_offset: 0.035  # used only by surface_depth
++    bottle_depth_center_offset: 0.0175  # used only by surface_depth
 +    # cuboid_center: depth-scaled CenterPose 3D center (/centerpose/detections_depth)
 +    # surface_depth: center-pixel surface depth + bottle_depth_center_offset (old behavior)
 +    # Offsets are relative to that point, so re-tune them after switching.

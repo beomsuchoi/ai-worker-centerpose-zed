@@ -21,8 +21,12 @@ source ~/ai-worker_ws/install/setup.bash
 ```bash
 cd ~/ai-worker_ws && source /opt/ros/jazzy/setup.bash
 colcon build --symlink-install \
-    --packages-up-to ffw_centerpose cyclo_motion_controller_ros ffw_task_ui ffw_description
+    --packages-up-to ffw_centerpose cyclo_motion_controller_ros ffw_task_ui ffw_description \
+    ffw_bin_pick ffw_topdown_init ffw_topdown_pick
 ```
+
+물류 상자 안 물체 집기(MoveIt)는 이 문서가 아니라 [`src/ffw_bin_pick/README.md`](src/ffw_bin_pick/README.md)의 순서를 따릅니다.
+MoveL 컨트롤러(아래 3번)가 켜져 있으면 MoveIt 동작이 취소되므로 끄고 실행합니다.
 
 ## 실행 순서
 

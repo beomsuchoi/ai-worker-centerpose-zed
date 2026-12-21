@@ -1,0 +1,27 @@
+# Units: m in base_link, yaw in degrees CCW from +X. Measure the example values below.
+find_init:
+  ros__parameters:
+    rim_z: 0.880
+    recess_depth: 0.098
+    # EXAMPLE geometry from the virtual bin task, not measured on this workcell.
+    measured: false
+    recess_center_xy: [0.42, 0.0]
+    opening_xy: [0.30, 0.24]
+    outer_xy: [0.32, 0.26]
+    recess_yaw_deg: 0.0
+    object_center_xy: [0.42, 0.0]
+    object_size_xyz: [0.08, 0.05, 0.11]
+    object_yaw_deg: 0.0
+    # Open fingertips descend this far below the object top, subject to the floor.
+    grasp_depth: 0.04
+    floor_clearance: 0.010
+    hover_clearance: 0.080
+    arm: auto                  # auto, left, right
+    seeds_per_yaw: 32
+    # Protected strip in base_link during observation. Outer width 26 cm, assumed 1 cm walls.
+    basket_half_width: 0.13
+    side_margin: 0.020
+    check_grasp: false
+    # Right joints are derived by reflection. Do not tune a second array.
+    # J1 -90 deg, J6 +60 deg. Both tool +X axes face down at (0.46, +/-0.47, 1.17) m.
+    park_left: [-1.5707963268, 1.1356975727, -1.6700801924, -1.5515097299, 0.1752877567, 1.0471975512, -1.3712702831]

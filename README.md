@@ -14,7 +14,10 @@ AI Worker(ROBOTIS) 연동용 소스도 함께 받습니다.
 | `ai_worker_ws.repos` | 외부 소스 (ai_worker `feature-centerpose`, cyclo_control, robotis_interfaces), 검증한 커밋으로 고정 |
 | `patches/<저장소>/*.patch` | 외부 소스에 대한 이 저장소의 수정. `setup.sh`가 소스를 받은 뒤 자동 적용 (이미 적용돼 있으면 건너뜀) |
 | `src/zedm_centerpose_eval/` | launch, 모델 준비, 축 오버레이, depth 거리 보정, 측정 스크립트 |
-| `src/ffw_task_ui/` | pick & place 작업 UI (Tkinter): CenterPose 화면 + `capture`/`execute`/`cancel` 버튼. 호스트에서 `colcon build --packages-select ffw_task_ui --symlink-install` |
+| `src/ffw_task_ui/` | pick & place 작업 UI (Tkinter): CenterPose 화면 + `capture`/`execute`/`cancel` 버튼 |
+| `src/ffw_bin_pick/` | 물류 상자 안 물체를 위에서 집어 꺼내기 (CenterPose + depth 윗면 + MoveIt, 양팔, 리프트 자동). 가짜 로봇 RViz 데모 포함. [README](src/ffw_bin_pick/README.md) |
+| `src/ffw_topdown_init/` | 좌우 대칭 관찰(init) 자세를 로컬 URDF로 찾고 검사 (C++). 기본은 로봇에 명령 안 보냄. [README](src/ffw_topdown_init/README.md) |
+| `src/ffw_topdown_pick/` | 위에서 수직 파지: 좌표 기반 경로 미리보기, 캡처 → 실행, `pick_x_offset`. [README](src/ffw_topdown_pick/README.md) |
 | `docker/Dockerfile.centerpose`, `docker/Dockerfile.zed_centerpose` | Isaac ROS 이미지에 얹는 레이어 |
 | `tools/gen_dockerfile_zed.sh` | `docker/Dockerfile.zed` 생성 (NVIDIA 원본 + NITROS 비활성화 패치) |
 | `.isaac-ros-cli/config.yaml` | 이미지 레이어 키 (`zed`, `centerpose`, `zed_centerpose`) |
@@ -70,19 +73,22 @@ cd ~/ai-worker_ws
 2. **의존 패키지**
    ```bash
    sudo apt-get install -y ros-jazzy-rmw-zenoh-cpp ros-jazzy-ros2-control ros-jazzy-ros2-controllers \
-       ros-jazzy-pinocchio python3-rosdep python3-colcon-common-extensions python3-pil.imagetk
+       ros-jazzy-pinocchio ros-jazzy-moveit ros-jazzy-dynamixel-interfaces python3-rosdep python3-colcon-common-extensions python3-pil.imagetk
    sudo rosdep init 2>/dev/null; rosdep update
    cd ~/ai-worker_ws && source /opt/ros/jazzy/setup.bash
    rosdep install --from-paths src/ai_worker src/cyclo_control src/robotis_interfaces src/ffw_task_ui \
+       src/ffw_bin_pick src/ffw_topdown_init src/ffw_topdown_pick \
        --ignore-src -y --skip-keys "ament_python python3-pil.imagetk"
    ```
 3. **빌드** (필요한 패키지만. `src/`의 ZED wrapper 등 컨테이너용 패키지는 빌드하지 않음)
    ```bash
    cd ~/ai-worker_ws && source /opt/ros/jazzy/setup.bash
    colcon build --symlink-install \
-       --packages-up-to ffw_centerpose cyclo_motion_controller_ros ffw_task_ui ffw_description
+       --packages-up-to ffw_centerpose cyclo_motion_controller_ros ffw_task_ui ffw_description \
+       ffw_bin_pick ffw_topdown_init ffw_topdown_pick
    ```
-   빌드되는 패키지: `ffw_centerpose`, `ffw_description`, `ffw_task_ui`, `cyclo_motion_controller_*` 4개, `osqp_eigen_vendor`, `robotis_interfaces`
+   빌드되는 패키지: `ffw_centerpose`, `ffw_description`, `ffw_moveit_config`, `ffw_task_ui`, `ffw_bin_pick`, `ffw_topdown_init`,
+   `ffw_topdown_pick`, `cyclo_motion_controller_*` 4개, `osqp_eigen_vendor`, `robotis_interfaces`
 
 그 다음 실행 순서는 [`RUN_ROBOT.md`](RUN_ROBOT.md)를 봅니다.
 
@@ -101,7 +107,7 @@ src/zedm_centerpose_eval/scripts/run_model.sh bottle 0.21 fan  # 물병, FAN-sma
 
 | 패치 | 내용 |
 |---|---|
-| `ai_worker/0001-ffw-centerpose-local-changes.patch` | ROBOTIS `ffw_centerpose`에 대한 이 환경의 수정 전체:<br>• `position_source` 설정 추가 (`pick_place_base.py`): `cuboid_center`면 depth로 미터 단위를 맞춘 CenterPose 박스 중심(`/centerpose/detections_depth`, `depth_scale_node.py` 출력)으로 잡을 위치를 정하고, `surface_depth`면 예전처럼 중심 픽셀의 표면 depth + `<물체>_depth_center_offset`을 씀. 세 물체 모두 `cuboid_center`로 설정<br>• 물병에 `bottle_depth_center_offset: 0.035` 추가 (`surface_depth`일 때만 사용)<br>• 실제 로봇에서 맞춘 `grasp_position_offset` (물병 `[0.15, 0, 0]`, 박스 `[0.0, -0.03, 0]`, 신발 `[0.03, -0.02, 0]`)<br>• 박스 그리퍼 닫힘 0.57 → 0.75<br>• launch의 `detections_topic` 기본값을 비워 `position_source`에 맞게 자동 선택<br>• 양팔 제어 (`pick_place_base.py`): 물체 y ≥ `arm_split_y`면 왼팔, 아니면 오른팔(`/r_goal_move`, 오른쪽 그리퍼 궤적). 팔별 보정은 YAML의 `right_arm:` 섹션(왼팔 값을 거울 대칭한 초기값). launch `arm_mode:=auto/left/right` |
+| `ai_worker/0001-ffw-centerpose-local-changes.patch` | ROBOTIS `ffw_centerpose`에 대한 이 환경의 수정 전체:<br>• `position_source` 설정 추가 (`pick_place_base.py`): `cuboid_center`면 depth로 미터 단위를 맞춘 CenterPose 박스 중심(`/centerpose/detections_depth`, `depth_scale_node.py` 출력)으로 잡을 위치를 정하고, `surface_depth`면 예전처럼 중심 픽셀의 표면 depth + `<물체>_depth_center_offset`을 씀. 세 물체 모두 `cuboid_center`로 설정<br>• 물병에 `bottle_depth_center_offset: 0.0175` 추가 (`surface_depth`일 때만 사용)<br>• 실제 로봇에서 맞춘 `grasp_position_offset` (물병 `[-3.0, 0, 0]`, 박스 `[0.0, -0.03, 0]`, 신발 `[0.03, -0.02, 0]`)<br>• 박스 그리퍼 닫힘 0.57 → 0.75<br>• launch의 `detections_topic` 기본값을 비워 `position_source`에 맞게 자동 선택<br>• 양팔 제어 (`pick_place_base.py`): 물체 y ≥ `arm_split_y`면 왼팔, 아니면 오른팔(`/r_goal_move`, 오른쪽 그리퍼 궤적). 팔별 보정은 YAML의 `right_arm:` 섹션(왼팔 값을 거울 대칭한 초기값). launch `arm_mode:=auto/left/right` |
 
 `src/ai_worker`에서 고친 내용을 저장소에 반영하려면 패치를 다시 만듭니다.
 ```bash
