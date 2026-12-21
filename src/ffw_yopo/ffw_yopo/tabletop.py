@@ -65,6 +65,93 @@ def support_plane(depth, k):
     return plane(cloud(depth, k, (.12*w, .58*h, .88*w, .97*h), max(3, w//160)), True)
 
 
+def foot_cloud(poses, depth, k):
+    """Sample near visible feet, excluding detections and distant foreground/background."""
+    height, width = depth.shape
+    step = max(2, width // 240)
+    image = depth[::step, ::step]
+    v, u = np.mgrid[0:height:step, 0:width:step]
+    valid = np.isfinite(image) & (image > .12) & (image < 2.)
+    region = np.zeros_like(valid)
+    for obj in poses:
+        x0, y0, x1, y1 = map(float, obj.bbox)
+        width_px, height_px = x1-x0, y1-y0
+        valid &= ~((u >= x0) & (u <= x1) & (v >= y0) & (v <= y1))
+        if (min(width_px, height_px) < 24 or x0 < 0 or y0 < 0
+                or x1 >= width or y1 >= height):
+            continue
+        # Use a surface depth for range gating only, never as the object's centre.
+        roi = depth[max(int(y0+.3*height_px),0):int(y0+.7*height_px):3,
+                    max(int(x0+.3*width_px),0):int(x0+.7*width_px):3]
+        good = roi[np.isfinite(roi) & (roi > .12) & (roi < 2.)]
+        if len(good) < 15:
+            continue
+        z = np.median(good)
+        pad = min(width_px, .55 * height_px)
+        region |= ((u >= x0-pad) & (u <= x1+pad)
+                   & (v >= y1-.19*height_px) & (v <= y1+.22*height_px)
+                   & (image > .92*z) & (image < 1.25*z))
+    sel = valid & region
+    z = image[sel]
+    return np.column_stack(((u[sel]-k[0, 2])*z/k[0, 0], (v[sel]-k[1, 2])*z/k[1, 1], z))
+
+
+def bin_support(poses, depth, k):
+    points = foot_cloud(poses, depth, k)
+    if len(points) < 100:
+        raise Rejected('few_depth_pixels')
+    rng = np.random.default_rng(13)
+    if len(points) > 1800:
+        points = points[rng.choice(len(points), 1800, replace=False)]
+    a, b, c = points[rng.integers(len(points), size=(3, 320))]
+    n = np.cross(b-a, c-a)
+    lengths = np.linalg.norm(n, axis=1)
+    valid = (lengths > .0002) & (np.abs(n[:, 1]) > .72*lengths)
+    if not valid.any():
+        raise Rejected('no_plane')
+    n = n[valid] / lengths[valid, None]
+    n[n[:, 1] > 0] *= -1
+    offsets = (a[valid]*n).sum(axis=1)
+    hits = np.abs(points@n.T - offsets) < .009
+    counts = hits.sum(axis=0)
+    best = counts.argmax()
+    on = points[hits[:, best]]
+    if len(on) < max(80, len(points) * .26):
+        raise Rejected('weak_plane')
+    # The tray often exposes only a thin band. Require spread along two
+    # directions as well as support, so a single rim cannot define the floor.
+    sigma = np.linalg.svd(on-on.mean(axis=0), compute_uv=False)/np.sqrt(len(on))
+    if sigma[0] < .05 or sigma[1] < .015:
+        raise Rejected('narrow_plane')
+    up = n[best]
+    # A well-measured vertical box face adds a perpendicular constraint.
+    # Ignore top faces and reject normals inconsistent with the depth votes.
+    walls = []
+    for obj in poses:
+        if obj.label != 'box' or obj.score < .3:
+            continue
+        try:
+            face, _ = plane(center_cloud(obj, depth, k))
+        except Rejected:
+            continue
+        if abs(face @ up) < .30 and face @ unit(obj.position) < -.5:
+            walls.append(face * (face @ up))
+    if walls:
+        up = unit(up - np.mean(walls, axis=0))
+    level = np.median(on @ up)
+    residual = np.abs(points @ up - level)
+    if (up[1] > -.72 or level > -.06 or
+            (residual < .012).sum() < max(80, len(points) * .26)):
+        raise Rejected('weak_plane')
+    return up, level
+
+
+def center_cloud(obj, depth, k):
+    x0, y0, x1, y1 = map(float, obj.bbox)
+    w, h = x1-x0, y1-y0
+    return cloud(depth, k, (x0+.32*w, y0+.28*h, x1-.32*w, y1-.28*h), 3)
+
+
 def unit(vector):
     length = np.linalg.norm(vector)
     if length < 1e-6:
@@ -125,16 +212,42 @@ def box_corner(obj, up, floor, points, center):
     return front, position, dims
 
 
+def side_thickness(points, front, right, up, face, lo, hi, ray):
+    """Measure a narrow adjacent face missed by the symmetric corner search."""
+    # Only the edge facing the camera can expose its side.
+    sign = 1 if right @ ray < 0 else -1
+    edge = hi if sign > 0 else lo
+    if abs(right @ ray) < .20:
+        return None
+    behind = face - points @ front
+    side = points[(np.abs(points @ right - edge) < .012) & (behind > .010)]
+    try:
+        normal, offset = plane(side)
+    except Rejected:
+        return None
+    if normal @ (sign * right) < .97:
+        return None
+    side = side[np.abs(side @ normal - offset) < .007]
+    if len(side) < 80 or np.ptp(np.percentile(side @ up, [5, 95])) < .045:
+        return None
+    near, far = np.percentile(face - side @ front, [5, 95])
+    if near > .026 or not .03 < far < .32 or far-near < .023:
+        return None
+    return float(far)
+
+
 def refine(obj, depth, k, table):
     """Y points up. Z points toward the camera on the selected face or radial plane."""
     up, floor = table
-    if abs(obj.rotation[:, 1] @ up) < .84:
+    alignment = np.abs(obj.rotation.T @ up)
+    vertical = int(alignment.argmax()) if obj.label == 'box' else 1
+    if alignment[vertical] < .84:
         raise Rejected('not_upright')
     x0, y0, x1, y1 = obj.bbox.astype(float)
     w, h = x1 - x0, y1 - y0
     if min(w, h) < 24 or min(x0, y0) < 2 or x1 >= depth.shape[1]-2 or y1 >= depth.shape[0]-2:
         raise Rejected('small_or_clipped')
-    center = cloud(depth, k, (x0+.32*w, y0+.28*h, x1-.32*w, y1-.28*h), 3)
+    center = center_cloud(obj, depth, k)
     if len(center) < max(40, .36*.44*w*h / 9 * .28):
         raise Rejected('few_depth_pixels')
     z = np.median(center[:, 2])
@@ -166,10 +279,15 @@ def refine(obj, depth, k, table):
             left, right_edge = np.percentile(face_pts @ right, [1, 99])
             width = right_edge - left
             height = np.percentile(face_pts @ up, 99) - floor
-            # The opposite face may be fully hidden. Never infer its position
-            # from a few side pixels or treat the measured front as the center.
-            thickness = float(obj.size[2])
-            status = 'box+prior'
+            thickness = side_thickness(points, front, right, up, face, left, right_edge,
+                                       unit(obj.position))
+            status = 'box+faces'
+            if thickness is None:
+                # Select the model dimension aligned with the measured front.
+                horizontal = [i for i in range(3) if i != vertical]
+                thick_axis = max(horizontal, key=lambda i: abs(obj.rotation[:, i] @ front))
+                thickness = float(obj.size[thick_axis])
+                status = 'box+prior'
             position = (right * ((left + right_edge) / 2) + up * (floor + height/2)
                         + front * (face - thickness/2))
             size = np.array([width, height, thickness])
@@ -180,7 +298,13 @@ def refine(obj, depth, k, table):
         right = np.cross(up, front)
         if np.median(abs(center[:, 2] - z)) > .018:
             raise Rejected('depth_spread')
-        radius = w * z / (2 * k[0, 0])
+        # At the image edges the projected axis leans. Remove its horizontal
+        # span before converting silhouette width to a physical radius.
+        center_uv = (obj.bbox[:2].astype(float) + obj.bbox[2:]) * .5
+        axis = (k @ up)[:2] - up[2]*center_uv
+        lean = abs(axis[0]) / max(abs(axis[1]), 1.)
+        diameter_px = max(.55*w, w - lean*max(h-.5*w, 0.))
+        radius = diameter_px * z / (2 * k[0, 0])
         if not .012 < radius < .13:
             raise Rejected('bad_radius')
         mid_x = np.median(center @ right)
@@ -195,7 +319,11 @@ def refine(obj, depth, k, table):
         size = np.array([2*radius, height, 2*radius])
         status = 'axial'
     rotation = np.column_stack([right, up, front])
-    if min(size) <= .01 or not .58 < height / obj.size[1] < 1.65:
+    height_ratio = height / obj.size[vertical]
+    # For two perpendicular faces the measured extents and reprojection
+    # constrain the box even if the model sorted its size axes incorrectly.
+    low, high = (.45, 2.25) if status == 'box+faces' else (.58, 1.65)
+    if min(size) <= .01 or not low < height_ratio < high:
         raise Rejected('bad_extent')
     result = replace(obj, rotation=rotation, position=position, size=size)
     # Reject floating/background candidates and inconsistent depth surfaces.
@@ -226,7 +354,12 @@ class Tabletop:
 
     def apply(self, poses, depth, k):
         try:
-            normal, offset = support_plane(depth, k)
+            try:
+                normal, offset = support_plane(depth, k)
+            except Rejected as exc:
+                if not poses or str(exc) == 'few_depth_pixels':
+                    raise
+                normal, offset = bin_support(poses, depth, k)
             if self.table:
                 old_n, old_d = self.table
                 if normal @ old_n > .985 and abs(offset - old_d) < .035:

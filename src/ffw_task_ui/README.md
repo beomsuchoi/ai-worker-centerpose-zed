@@ -12,7 +12,7 @@ The default `pose_backend:=centerpose` keeps the existing task client. With the 
 ros2 launch ffw_task_ui task_ui.launch.py pose_backend:=yopo
 ```
 
-The YOPO view matches JPEGs from `/yopo/image_depth_visualized/compressed` to `/yopo/depth_status` by frame and timestamp. It displays all bottle, box and can instances. **Capture coordinates** freezes the displayed image and rows. Select one depth-verified row to inspect its camera-frame position. Orange rows are uncorrected. **Resume live** clears the selection. A snapshot is a record of a past frame, and its IDs do not persist. This preview has no motion clients. The original Trigger controls remain in the CenterPose mode.
+The YOPO view matches JPEGs from `/yopo/image_depth_visualized/compressed` to `/yopo/depth_status` by frame and timestamp. It displays all bottle, box and can instances. **Capture coordinates** freezes the displayed image and rows. Select one depth-verified row to inspect its camera-frame position. Orange rows are uncorrected. **Resume live** clears the selection. The table shows short-lived track IDs when stabilization is enabled. A capture retains the IDs of that frame. The isolated preview uses the same topic suffixes under `/yopo_test_view/`. This preview has no motion clients. The original Trigger controls remain in the CenterPose mode.
 
 To launch perception and this preview together in the Isaac ROS container, see the [YOPO instructions](../ffw_yopo/README.md).
 

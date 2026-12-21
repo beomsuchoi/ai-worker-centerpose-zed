@@ -48,7 +48,7 @@ def draw(image, k, poses, fps, latency_ms, statuses=None):
                 cv2.arrowedLine(out, pixels[8], pixels[j], axis, 3, cv2.LINE_AA,
                                 tipLength=0.21)
         cv2.circle(out, pixels[8], 4, WHITE, -1, cv2.LINE_AA)
-        label = f'{i}  {det.label.upper()}  {det.score:.2f}'
+        label = f'{det.track_id or i}  {det.label.upper()}  {det.score:.2f}'
         if statuses is not None:
             label += '  ' + statuses[i - 1]
         tw = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, .6 * size, 1)[0][0]
@@ -77,7 +77,6 @@ def draw(image, k, poses, fps, latency_ms, statuses=None):
     for n, name in enumerate('XYZ'):
         _text(out, name, (w - int((114 - 38*n)*size), int(28*size)),
               .7 * size, AXES[n])
-    # Same frame numbers as the tags, not cross-frame tracking IDs.
     row = int(30 * size)
     top = max(bar, h - row * len(poses))
     if poses:
@@ -88,7 +87,7 @@ def draw(image, k, poses, fps, latency_ms, statuses=None):
         dims = ' x '.join(f'{a:.0f}' for a in det.size * 1000)
         angles = ' '.join(f'{a:+.0f}' for a in rpy)
         source = f' {statuses[n]}' if statuses is not None else ''
-        line = (f'{n+1} {det.label} {det.score:.2f}{source}    XYZ m  {xyz}    '
+        line = (f'{det.track_id or n+1} {det.label} {det.score:.2f}{source}    XYZ m  {xyz}    '
                 f'RPY deg  {angles}    size mm  {dims}')
         width = cv2.getTextSize(line, cv2.FONT_HERSHEY_SIMPLEX, 1, 1)[0][0]
         _text(out, line, (8, top + n * row + int(22 * size)),

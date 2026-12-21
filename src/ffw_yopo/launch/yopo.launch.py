@@ -8,7 +8,7 @@ from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription,
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import IfElseSubstitution, LaunchConfiguration
-from launch_ros.actions import Node
+from launch_ros.actions import Node, SetRemap
 from launch_ros.parameter_descriptions import ParameterValue
 
 
@@ -31,6 +31,8 @@ def generate_launch_description():
     zed = Path(get_package_share_directory('zed_wrapper'))
     defaults = {
         'use_camera': 'false',
+        'compressed_input': 'false',
+        'preview_only': 'false',
         'task_ui': 'false',
         'depth_topic': '/zed/zed_node/depth/depth_registered',
         'depth_check': 'false',
@@ -65,12 +67,26 @@ def generate_launch_description():
                 else_value=str(share / 'config/zedm_rgb.yaml')),
         }.items(),
     )
+    # Scope the preview and the detector together so test data never reaches task topics.
+    for name in ('detections', 'detections_depth', 'image_visualized',
+                 'image_depth_visualized', 'image_depth_visualized/compressed',
+                 'depth_status', 'bottle/detections_depth', 'box/detections_depth',
+                 'can/detections_depth'):
+        args.append(SetRemap(src='/yopo/' + name, dst='/yopo_test_view/' + name,
+                             condition=IfCondition(LaunchConfiguration('preview_only'))))
+    compressed = LaunchConfiguration('compressed_input')
+
+    def input_topic(key, suffix):
+        return [LaunchConfiguration(key), IfElseSubstitution(
+            compressed, if_value=suffix, else_value='')]
+
     detector = Node(
         package='ffw_yopo', executable='yopo_node', name='yopo', output='screen',
         # Small 3D matrix operations suffer from a large BLAS thread pool.
         additional_env={'OPENBLAS_NUM_THREADS': '1', 'OMP_NUM_THREADS': '2',
                         'MKL_NUM_THREADS': '2'},
         parameters=[{
+            'compressed_input': ParameterValue(compressed, value_type=bool),
             'depth_check': ParameterValue(LaunchConfiguration('depth_check'), value_type=bool),
             'threshold': ParameterValue(LaunchConfiguration('threshold'), value_type=float),
             'stabilize': ParameterValue(LaunchConfiguration('stabilize'), value_type=bool),
@@ -78,9 +94,10 @@ def generate_launch_description():
             'input_width': ParameterValue(LaunchConfiguration('input_width'), value_type=int),
             'fp16': ParameterValue(LaunchConfiguration('fp16'), value_type=bool),
         }],
-        remappings=[('image', LaunchConfiguration('image_topic')),
+        remappings=[('image', input_topic('image_topic', '/compressed')),
                     ('camera_info', LaunchConfiguration('info_topic')),
-                    ('/zed/zed_node/depth/depth_registered', LaunchConfiguration('depth_topic'))],
+                    ('/zed/zed_node/depth/depth_registered',
+                     input_topic('depth_topic', '/compressedDepth'))],
     )
     viewer = Node(
         package='image_view', executable='image_view', name='yopo_viewer',

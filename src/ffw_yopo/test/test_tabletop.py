@@ -41,7 +41,9 @@ def test_independent_rejection():
     assert pairs[1][0] is not None
     bad = np.full_like(z, np.inf)
     assert Tabletop().apply([obj], bad, K) == [(None, 'few_depth_pixels')]
-    obj.rotation = np.eye(3)[[1, 2, 0]]
+    # A supported box may rest on any face. A 45 degree tilt has no upright axis.
+    from scipy.spatial.transform import Rotation
+    obj.rotation = Rotation.from_euler('z', 45, degrees=True).as_matrix()
     with pytest.raises(Rejected, match='not_upright'):
         refine(obj, z, K, TABLE)
 
@@ -84,3 +86,39 @@ def test_two_box_faces_override_bad_thickness_prior():
     assert np.allclose(position, center, atol=.006)
     assert np.allclose(size, [w, h, t], atol=.007)
     assert normal @ mat[:, 2] > .99
+
+
+@pytest.mark.parametrize('order', [(1, 2, 0), (2, 0, 1)])
+def test_box_uses_gravity_and_front_to_permute_axes(order):
+    z, obj = scene()
+    obj.rotation = obj.rotation[:, list(order)]
+    obj.size = obj.size[list(order)]
+    pose, status = refine(obj, z, K, TABLE)
+    assert status == 'box+prior'
+    assert np.allclose(pose.size, [.12, .18, .1], atol=.006)
+    assert np.allclose(pose.position, [0., .06, .65], atol=.004)
+    assert np.allclose(pose.rotation[:, 1], TABLE[0])
+
+
+def test_bin_floor_excludes_foreground_and_rejects_a_wall():
+    from ffw_yopo.tabletop import bin_support
+    z, obj = scene()
+    # A near rim and a remote wall border a strip of table at the object's foot.
+    z[405:] = .35
+    z[:330] = 1.8
+    z[215:366, 270:371] = .60
+    normal, offset = bin_support([obj], z, K)
+    assert np.allclose(normal, TABLE[0], atol=.001)
+    assert abs(offset-TABLE[1]) < .001
+    with pytest.raises(Rejected):
+        bin_support([obj], np.full_like(z, .60), K)
+
+
+def test_secondary_face_must_have_measured_vertical_and_depth_span():
+    from ffw_yopo.tabletop import side_thickness
+    y, z = np.mgrid[-.08:.07:30j, .60:.68:30j]
+    pts = np.column_stack((np.full(y.size, -.05), y.ravel(), z.ravel()))
+    args = (np.array([0., 0., -1.]), np.array([1., 0., 0.]), TABLE[0],
+            -.60, -.15, -.05, np.array([-.5, 0., .866]))
+    assert .070 < side_thickness(pts, *args) < .081
+    assert side_thickness(pts[pts[:, 1] < -.06], *args) is None

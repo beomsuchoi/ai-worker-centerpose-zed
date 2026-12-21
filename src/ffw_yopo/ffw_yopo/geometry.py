@@ -18,6 +18,7 @@ class Pose:
     position: np.ndarray
     size: np.ndarray
     bbox: np.ndarray
+    track_id: int = 0
 
 
 def rectified_matrix(info, width, height):

@@ -161,7 +161,7 @@ class YopoPreview:
         for row in rows:
             item = str(row['index'])
             keep.add(item)
-            values = (item, row['label'], f"{row['score']:.2f}",
+            values = (str(row.get('track_id') or item), row['label'], f"{row['score']:.2f}",
                       *(f'{x:+.3f}' for x in row['xyz_m']),
                       *(f'{a:+.1f}' for a in row['rpy_deg']),
                       row['reason'] if row['accepted'] else 'RGB / ' + row['reason'])
@@ -209,7 +209,7 @@ class YopoPreview:
             return
         self.selected = obj
         x, y, z = obj['xyz_m']
-        self.state.set(f"CAPTURED    {obj['index']}  {obj['label'].upper()}    "
+        self.state.set(f"CAPTURED    {obj.get('track_id') or obj['index']}  {obj['label'].upper()}    "
                        f"X {x:+.3f} m     Y {y:+.3f} m     Z {z:+.3f} m")
 
     def clear(self):

@@ -7,6 +7,7 @@ import sys
 import time
 
 import cv2
+import numpy as np
 from cv_bridge import CvBridge, CvBridgeError
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
@@ -22,6 +23,8 @@ from .inference import ASSETS, Predictor
 from .visualization import draw, rpy_degrees
 from .tabletop import Tabletop
 from .selection import Selection
+from .tracking import Tracker
+from .transport import decode_depth
 
 
 def verify_boxes(poses, pending, pairs):
@@ -55,6 +58,8 @@ def make_detections(header, poses):
     msg = Detection3DArray(header=header)
     for pose in poses:
         det = Detection3D(header=header)
+        if pose.track_id:
+            det.id = str(pose.track_id)
         center = det.bbox.center
         center.position.x, center.position.y, center.position.z = map(float, pose.position)
         q = center.orientation
@@ -91,6 +96,7 @@ class YopoNode(Node):
         cuda_graph = self.declare_parameter('cuda_graph', False).value
         stabilize = self.declare_parameter('stabilize', False).value
         self.selection = Selection(score) if stabilize else None
+        self.tracker = Tracker() if stabilize else None
         self.use_depth = self.declare_parameter('depth_check', False).value
         minimum = self.selection.minimum if stabilize else score
         if self.use_depth and stabilize:
@@ -107,13 +113,15 @@ class YopoNode(Node):
         # Single-threaded inference with KEEP_LAST(1) avoids stale backlogs.
         qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
         self.create_subscription(CameraInfo, 'camera_info', self.on_info, qos)
-        self.create_subscription(Image, 'image', self.on_image, qos)
+        compressed = self.declare_parameter('compressed_input', False).value
+        stream_type = CompressedImage if compressed else Image
+        self.create_subscription(stream_type, 'image', self.on_image, qos)
         if self.use_depth:
             self.depths = OrderedDict()
             self.lock = Lock()
             self.tabletop = Tabletop()
             self.depth_group = MutuallyExclusiveCallbackGroup()
-            self.create_subscription(Image, '/zed/zed_node/depth/depth_registered',
+            self.create_subscription(stream_type, '/zed/zed_node/depth/depth_registered',
                                      self.on_depth, QoSProfile(depth=5, reliability=ReliabilityPolicy.BEST_EFFORT),
                                      callback_group=self.depth_group)
             self.corrected = self.create_publisher(
@@ -155,6 +163,13 @@ class YopoNode(Node):
             reason = 'unmatched_stamp'
         elif depth.header.frame_id != msg.header.frame_id:
             reason = 'frame_mismatch'
+        elif isinstance(depth, CompressedImage):
+            try:
+                z = decode_depth(depth)
+                if z.shape != image.shape[:2]:
+                    reason = 'unregistered_depth'
+            except (ValueError, cv2.error):
+                reason = 'bad_encoding'
         elif depth.width != msg.width or depth.height != msg.height:
             reason = 'unregistered_depth'
         elif depth.encoding not in ('32FC1', '16UC1'):
@@ -163,9 +178,10 @@ class YopoNode(Node):
         if reason:
             pairs = [(None, reason) for _ in poses]
         else:
-            z = self.bridge.imgmsg_to_cv2(depth, desired_encoding='passthrough')
-            if depth.encoding == '16UC1':
-                z = z.astype('float32') * .001
+            if not isinstance(depth, CompressedImage):
+                z = self.bridge.imgmsg_to_cv2(depth, desired_encoding='passthrough')
+                if depth.encoding == '16UC1':
+                    z = z.astype('float32') * .001
             pending = self.selection.pending if self.selection else []
             candidates = poses + pending
             pairs = self.tabletop.apply(candidates, z, k) if candidates else []
@@ -173,11 +189,14 @@ class YopoNode(Node):
                 rejected_candidates = [reason for _, reason in pairs[len(poses):]
                                        if reason != 'box+faces']
                 poses, pairs = verify_boxes(poses, pending, pairs)
+        if self.tracker:
+            pairs = [(self.tracker.smooth(p) if p is not None else None, status)
+                     for p, status in pairs]
         geometry_done = time.monotonic()
         refined, log, states = [], [], []
         for i, (raw, (pose, status)) in enumerate(zip(poses, pairs), 1):
             shown = raw if pose is None else pose
-            states.append(dict(index=i, label=raw.label, score=raw.score,
+            states.append(dict(index=i, track_id=raw.track_id, label=raw.label, score=raw.score,
                                xyz_m=shown.position.tolist(), rpy_deg=rpy_degrees(shown).tolist(),
                                rgb_detection=status != 'box+verified', accepted=pose is not None,
                                reason=status, raw_z=float(raw.position[2]),
@@ -218,15 +237,24 @@ class YopoNode(Node):
             return
         start = time.monotonic()
         try:
-            k = rectified_matrix(self.info, msg.width, msg.height)
-            image = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
+            if isinstance(msg, CompressedImage):
+                image = cv2.imdecode(np.frombuffer(msg.data, np.uint8), cv2.IMREAD_COLOR)
+                if image is None:
+                    raise ValueError('Invalid compressed RGB')
+            else:
+                image = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
+            k = rectified_matrix(self.info, image.shape[1], image.shape[0])
         except (ValueError, RuntimeError, cv2.error, CvBridgeError) as exc:
             self.get_logger().warning(f'Bad RGB input: {exc}', throttle_duration_sec=3.)
             return
         before_predict = time.monotonic()
         poses, ms = self.predictor.predict(image, k)
         if self.selection:
-            poses = self.selection.select(poses, self._stamp(msg))
+            stamp = self._stamp(msg)
+            poses = self.selection.select(poses, stamp)
+            combined = self.tracker.assign(poses + self.selection.pending, stamp, msg.header.frame_id)
+            self.selection.pending = combined[len(poses):]
+            poses = combined[:len(poses)]
         self.dets.publish(make_detections(msg.header, poses))
         self.last_frame = time.monotonic()
         if self.times and self.last_frame - self.times[-1] > 2.:

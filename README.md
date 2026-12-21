@@ -158,6 +158,8 @@ cd /workspaces/isaac_ros-dev
 DISPLAY=:0 ./scripts/run_pose.sh pose_backend:=yopo
 ```
 
+다른 작업 노드가 실행 중일 때는 [압축 영상으로 분리 시험](src/ffw_yopo/README.md#ai-worker-압축-영상으로-분리-시험)을 권장합니다. 위 명령에 `compressed_input:=true preview_only:=true`를 붙이면 보정 좌표를 `/yopo_test_view/detections_depth`로 발행합니다.
+
 노트북에 ZED Mini를 직접 연결해 드라이버도 함께 시작하려면 위 명령에 `camera_source:=local`을 추가합니다.
 
 ```bash

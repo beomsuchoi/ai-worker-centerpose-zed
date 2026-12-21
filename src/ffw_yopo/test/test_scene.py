@@ -29,7 +29,7 @@ def test_one_inference_all_classes_and_empty_followup():
                   np.array([.07, .15, .08]), np.array([180+i*140, 260, 250+i*140, 440]))
              for i, name in enumerate(labels)]
     node = SimpleNamespace(
-        bridge=bridge, info=info, predictor=Mock(), selection=None, use_depth=True,
+        bridge=bridge, info=info, predictor=Mock(), selection=None, tracker=None, use_depth=True,
         times=deque(), timings=deque(), last_report=time.monotonic(), lock=Lock(),
         depths={YopoNode._stamp(rgb): depth}, _stamp=YopoNode._stamp, tabletop=Mock(),
         dets=Mock(), vis=Mock(), status=Mock(), corrected=Mock(), corrected_vis=Mock(),
