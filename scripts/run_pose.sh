@@ -52,5 +52,19 @@ case "$backend" in
         fi
         exec src/ffw_yopo/scripts/live.sh "${opts[@]}" "${extra[@]}"
         ;;
-    *) echo 'Use pose_backend:=centerpose or pose_backend:=yopo' >&2; exit 2 ;;
+    f2g)
+        source /opt/ros/jazzy/setup.bash
+        source /opt/ros_ws/install/setup.bash
+        export F2G_ASSETS="${F2G_ASSETS:-$PWD/isaac_ros_assets/f2g}"
+        if [[ "$camera" == robot ]]; then
+            echo 'F2G preview uses camera_source:=local or use_camera:=false for replay.' >&2
+            exit 2
+        fi
+        if [[ ! -f "$F2G_ASSETS/install/ffw_f2g/share/ffw_f2g/package.xml" ]]; then
+            bash src/ffw_f2g/scripts/build.sh
+        fi
+        source "$F2G_ASSETS/install/local_setup.bash"
+        exec ros2 launch ffw_f2g f2g.launch.py "${args[@]}"
+        ;;
+    *) echo 'Use pose_backend:=centerpose, pose_backend:=yopo or pose_backend:=f2g' >&2; exit 2 ;;
 esac

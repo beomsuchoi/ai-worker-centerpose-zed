@@ -1,5 +1,7 @@
 # ffw_yopo · ZED Mini 실시간 다중 물체 자세 추정
 
+YOLO 세그멘테이션과 깊이를 함께 쓰는 백엔드는 [F2G-Pose 실험](../ffw_f2g/README.md)과 [실행 명령](../../README.md#f2g-pose-미리보기)을 참고한다. 아래 최초 설치 절차는 YOPO용이다.
+
 ROBOTIS AI Worker 워크스페이스의 Isaac ROS 컨테이너에서 실행한다. HouseCat6D Swin-L로 정류 RGB 한 장에서 물병, 박스, 캔의 자세와 크기를 예측한다. ZED 깊이는 선택적 후처리에만 쓴다. 추가 학습, rosbag, YOLO, SAM, CAD, 마커가 필요 없다. 로봇 제어, TF 발행, Task Planner 연결은 하지 않는다.
 
 ## 최초 설치

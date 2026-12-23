@@ -18,7 +18,8 @@ class Track:
 
 
 class Tracker:
-    def __init__(self):
+    def __init__(self, max_age_ns=450_000_000):
+        self.max_age_ns = max_age_ns
         self.tracks = {}
         self.next_id = 1
         self.frame = None
@@ -29,7 +30,7 @@ class Tracker:
         if frame != self.frame or (self.stamp is not None and stamp <= self.stamp):
             self.tracks.clear()
         self.frame, self.stamp = frame, stamp
-        self.tracks = {i: t for i, t in self.tracks.items() if stamp-t.stamp <= 450_000_000}
+        self.tracks = {i: t for i, t in self.tracks.items() if stamp-t.stamp <= self.max_age_ns}
         ids = list(self.tracks)
         cost = np.full((len(poses), len(ids)), 1e4)
         for j, pose in enumerate(poses):

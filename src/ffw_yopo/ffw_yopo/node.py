@@ -13,11 +13,11 @@ from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
-from scipy.spatial.transform import Rotation
 from sensor_msgs.msg import CameraInfo, CompressedImage, Image
 from std_msgs.msg import String
-from vision_msgs.msg import Detection3D, Detection3DArray, ObjectHypothesisWithPose
+from vision_msgs.msg import Detection3DArray
 
+from .detections import make_detections
 from .geometry import TARGETS, rectified_matrix
 from .inference import ASSETS, Predictor
 from .visualization import draw, rpy_degrees
@@ -52,26 +52,6 @@ def display_poses(poses, pairs):
             tags.append({'box+prior': 'PRIOR', 'box+faces': 'FACES',
                          'box+verified': 'FACES*', 'axial': 'AXIAL'}[status])
     return visible, tags
-
-
-def make_detections(header, poses):
-    msg = Detection3DArray(header=header)
-    for pose in poses:
-        det = Detection3D(header=header)
-        if pose.track_id:
-            det.id = str(pose.track_id)
-        center = det.bbox.center
-        center.position.x, center.position.y, center.position.z = map(float, pose.position)
-        q = center.orientation
-        q.x, q.y, q.z, q.w = map(float, Rotation.from_matrix(pose.rotation).as_quat())
-        det.bbox.size.x, det.bbox.size.y, det.bbox.size.z = map(float, pose.size)
-        result = ObjectHypothesisWithPose()
-        result.hypothesis.class_id = pose.label
-        result.hypothesis.score = pose.score
-        result.pose.pose = center
-        det.results.append(result)
-        msg.detections.append(det)
-    return msg
 
 
 def split_by_class(msg):

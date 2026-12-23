@@ -7,7 +7,8 @@ from scipy.spatial.transform import Rotation
 
 from .geometry import EDGES, corners, project
 
-COLORS = {'bottle': (50, 230, 255), 'can': (255, 207, 73), 'box': (155, 245, 105)}
+COLORS = {'bottle': (50, 230, 255), 'can': (255, 207, 73), 'box': (155, 245, 105),
+          'laptop': (243, 191, 83), 'cup': (184, 139, 255)}
 AXES = [(30, 30, 255), (0, 255, 0), (255, 70, 25)]
 WHITE = (248, 248, 248)
 DARK = (28, 22, 18)
@@ -26,13 +27,13 @@ def rpy_degrees(pose):
         return Rotation.from_matrix(pose.rotation).as_euler('xyz', degrees=True)
 
 
-def draw(image, k, poses, fps, latency_ms, statuses=None):
+def draw(image, k, poses, fps, latency_ms, statuses=None, *, mode=None):
     out = image.copy()
     h, w = out.shape[:2]
     size = min(1.25, max(0.55, w / 1280))
     tags = []
     for i, det in enumerate(poses, 1):
-        color = COLORS[det.label]
+        color = COLORS.get(det.label, WHITE)
         length = min(0.12, max(0.025, np.max(det.size) * 0.50))
         axes = det.position + det.rotation.T * length
         pts = np.vstack([corners(det), det.position, axes])
@@ -64,7 +65,7 @@ def draw(image, k, poses, fps, latency_ms, statuses=None):
 
     bar = int(42 * size)
     cv2.rectangle(out, (0, 0), (w, bar), DARK, -1)
-    mode = 'YOPO + ZED' if statuses is not None else 'YOPO'
+    mode = mode or ('YOPO + ZED' if statuses is not None else 'YOPO')
     noun = 'object' if len(poses) == 1 else 'objects'
     title = (f'{mode}    {len(poses)} {noun}    {fps:.1f} FPS    '
              f'{latency_ms:.0f} ms')
@@ -91,5 +92,5 @@ def draw(image, k, poses, fps, latency_ms, statuses=None):
                 f'RPY deg  {angles}    size mm  {dims}')
         width = cv2.getTextSize(line, cv2.FONT_HERSHEY_SIMPLEX, 1, 1)[0][0]
         _text(out, line, (8, top + n * row + int(22 * size)),
-              min(.57 * size, (w - 20) / width), COLORS[det.label])
+              min(.57 * size, (w - 20) / width), COLORS.get(det.label, WHITE))
     return out
